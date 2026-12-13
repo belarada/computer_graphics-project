@@ -35,12 +35,15 @@ void updatePolygon(PolygonState& polygon);
 const unsigned int SCR_WIDTH = 800;
 const unsigned int SCR_HEIGHT = 600;
 
-// shader
+// vertex shader
 const char *vertexShaderSource = R"S(
     #version 330 core
     layout (location = 0) in vec3 aPos;
+
+    uniform vec2 u_translation;
+
     void main(){
-        gl_Position = vec4(aPos.x, aPos.y, aPos.z, 1.0);
+        gl_Position = vec4(aPos.xy + u_translation, aPos.z, 1.0);
     }
 )S";
 
@@ -127,8 +130,13 @@ int main() {
     }
 
     int colorLocation = glGetUniformLocation(shaderProgram, "ourColor");
+    int translationLocation = glGetUniformLocation(shaderProgram, "u_translation");
     if(colorLocation == -1){
         std::cout << "Failed to find uniform 'ourColor'!\n";
+        return EXIT_FAILURE;
+    }
+    if(translationLocation == -1){
+        std::cout << "Failed to find uniform 'u_translation'!\n";
         return EXIT_FAILURE;
     }
     glDeleteShader(vertexShader);
@@ -136,40 +144,15 @@ int main() {
 
     // set up vertex data and cofigure vertex attributes
     float vertices[] = {
-        // bottom row
-        -1.0f, -1.0f, 0.0f, // 0
-        0.0f, -1.0f, 0.0f,  // 1
-        1.0f, -1.0f, 0.0f,  // 2
-
-        // middle row
-        -1.0f, 0.0f, 0.0f,  // 3
-        0.0f, 0.0f, 0.0f,   // 4
-        1.0f, 0.0f, 0.0f,   // 5
-
-        // top row
-        -1.0f, 1.0f, 0.0f,  // 6
-        0.0f, 1.0f, 0.0f,   // 7
-        1.0f, 1.0f, 0.0f    // 8
-
+        -0.5f, -0.5f, 0.0f,  // 0
+        0.5f, -0.5f, 0.0f,   // 1
+        0.5f, 0.5f, 0.0f,    // 2
+        -0.5f, 0.5f, 0.0f    // 3
     };
 
     unsigned int indices[] = {
-        // I quadrant
-        4, 5, 8,
-        4, 8, 7, 
-
-        // II quadrant
-        3, 4, 7,
-        3, 7, 6,
-
-        // III quadrant
-        0, 1, 4,
-        0, 4, 3,
-
-        // IV quadrant
-        1, 2, 5,
-        1, 5, 4
-
+        0, 1, 2,
+        0, 2, 3
     };
 
     unsigned int VBO, VAO, EBO;
@@ -246,18 +229,24 @@ int main() {
         glUseProgram(shaderProgram);
         glBindVertexArray(VAO);
         // I quadrant
+        glUniform2f(translationLocation, 0.5f, 0.5f);
         glUniform4f(colorLocation, 0.99f, 0.6f, 0.71f, 1.0f);
         glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, (void*)0);
         // II quadrant
+        glUniform2f(translationLocation, -0.5f, 0.5f);
         glUniform4f(colorLocation, 0.75f, 0.76f, 0.89f, 1.0f);
-        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, (void*)(6*sizeof(unsigned int)));
+        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, (void*)0);
         // III quadrant
+        glUniform2f(translationLocation, -0.5f, -0.5f);
         glUniform4f(colorLocation, 0.99f, 0.96f, 0.71f, 1.0f);
-        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, (void*)(12*sizeof(unsigned int)));
+        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, (void*)0);
         // IV quadrant
+        glUniform2f(translationLocation, 0.5f, -0.5f);
         glUniform4f(colorLocation, 0.97f, 0.96f, 0.92f, 1.0f);
-        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, (void*)(18*sizeof(unsigned int)));
+        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, (void*)0);
         // regular polygon
+        // reset translation for regular polygon
+        glUniform2f(translationLocation, 0.0f, 0.0f);
         glBindVertexArray(polygonVAO);
         glUniform4f(colorLocation, 0.65f, 0.58f, 0.85f, 1.0f);
         glDrawElements(GL_TRIANGLES, polygon.indexCount, GL_UNSIGNED_INT, (void*) 0);
