@@ -216,6 +216,8 @@ int main() {
     // Render loop
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
+        // check for shader file changes
+        shader.check_for_changes();
         // update texture filtering
         if (app_state.filtering_changed) {
             GLint filter = app_state.linear_filtering ? GL_LINEAR : GL_NEAREST;
