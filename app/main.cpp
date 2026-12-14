@@ -39,6 +39,8 @@ struct AppState {
     };
 
     bool mix_enabled[4] = {false, false, false, false};
+    bool linear_filtering = true;
+    bool filtering_changed = true;
 };
 
 // function declarations
@@ -214,6 +216,16 @@ int main() {
     // Render loop
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
+        // update texture filtering
+        if (app_state.filtering_changed) {
+            GLint filter = app_state.linear_filtering ? GL_LINEAR : GL_NEAREST;
+            for (int i = 0; i < 4; i++) {
+                glBindTexture(GL_TEXTURE_2D, quadrant_textures[i]);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+            }
+            app_state.filtering_changed = false;
+        }
         update(window);
         shader.use();
         glBindVertexArray(vao);
@@ -327,6 +339,16 @@ void key_callback(GLFWwindow *window, int key, int scancode, int action, int mod
             }
 
             return;
+        }
+    }
+
+    // F - toggle texture filtering
+    if (key == GLFW_KEY_F) {
+        AppState *app_state = static_cast<AppState *>(glfwGetWindowUserPointer(window));
+
+        if (app_state != nullptr) {
+            app_state->linear_filtering = !app_state->linear_filtering;
+            app_state->filtering_changed = true;
         }
     }
 
