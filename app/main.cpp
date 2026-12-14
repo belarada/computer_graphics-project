@@ -37,6 +37,8 @@ struct AppState {
         {0.99f, 0.96, 0.71f, 1.0f},
         {0.97f, 0.96f, 0.92f, 1.0f}
     };
+
+    bool mix_enabled[4] = {false, false, false, false};
 };
 
 // function declarations
@@ -162,7 +164,7 @@ int main() {
     std::vector<float> polygon_vertices;
     std::vector<unsigned int> polygon_indices;
 
-    create_polygon(n, radius, polygon_vertices, polygon_indices);
+    rg::create_polygon(n, radius, polygon_vertices, polygon_indices);
 
     unsigned int polygon_vao;
     unsigned int polygon_vbo;
@@ -221,21 +223,25 @@ int main() {
         glBindTexture(GL_TEXTURE_2D, quadrant_textures[0]);
         shader.set_vec2("u_translation", 0.5f, 0.5f);
         shader.set_vec4("ourColor", app_state.quadrant_colors[0][0], app_state.quadrant_colors[0][1], app_state.quadrant_colors[0][2], app_state.quadrant_colors[0][3]);
+        shader.set_float("u_mix_factor", app_state.mix_enabled[0] ? 0.5f : 1.0f);
         glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
         // II quadrant
         glBindTexture(GL_TEXTURE_2D, quadrant_textures[1]);
         shader.set_vec2("u_translation", -0.5f, 0.5f);
         shader.set_vec4("ourColor", app_state.quadrant_colors[1][0], app_state.quadrant_colors[1][1], app_state.quadrant_colors[1][2], app_state.quadrant_colors[1][3]);
+        shader.set_float("u_mix_factor", app_state.mix_enabled[1] ? 0.5f : 1.0f);
         glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
         // III quadrant
         glBindTexture(GL_TEXTURE_2D, quadrant_textures[2]);
         shader.set_vec2("u_translation", -0.5f, -0.5f);
         shader.set_vec4("ourColor", app_state.quadrant_colors[2][0], app_state.quadrant_colors[2][1], app_state.quadrant_colors[2][2], app_state.quadrant_colors[2][3]);
+        shader.set_float("u_mix_factor", app_state.mix_enabled[2] ? 0.5f : 1.0f);
         glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
         // IV quadrant
         glBindTexture(GL_TEXTURE_2D, quadrant_textures[3]);
         shader.set_vec2("u_translation", 0.5f, -0.5f);
         shader.set_vec4("ourColor", app_state.quadrant_colors[3][0], app_state.quadrant_colors[3][1], app_state.quadrant_colors[3][2], app_state.quadrant_colors[3][3]);
+        shader.set_float("u_mix_factor", app_state.mix_enabled[3] ? 0.5f : 1.0f);
         glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
         // regular polygon
         // reset u_use_texture and translation for regular polygon
@@ -296,6 +302,28 @@ void key_callback(GLFWwindow *window, int key, int scancode, int action, int mod
                 color[1] = (key == GLFW_KEY_G) ? 1.0f : 0.0f;
                 color[2] = (key == GLFW_KEY_B) ? 1.0f : 0.0f;
                 color[3] = 1.0f;
+            }
+
+            return;
+        }
+    }
+
+    //  SHIFT + digit + T - toggle color and texture mixing
+    if ((mods & GLFW_MOD_SHIFT) && key == GLFW_KEY_T) {
+        int quadrant_index = -1;
+
+        for (int digit = 1; digit <= 4; digit++) {
+            if (glfwGetKey(window, GLFW_KEY_0 + digit) == GLFW_PRESS) {
+                quadrant_index = digit - 1;
+                break;
+            }
+        }
+
+        if (quadrant_index != -1) {
+            AppState *app_state = static_cast<AppState *>(glfwGetWindowUserPointer(window));
+
+            if (app_state != nullptr) {
+                app_state->mix_enabled[quadrant_index] = !app_state->mix_enabled[quadrant_index];
             }
 
             return;

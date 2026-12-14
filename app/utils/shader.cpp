@@ -86,6 +86,10 @@ void Shader::set_int(const std::string &name, int value) const {
     glUniform1i(glGetUniformLocation(id, name.c_str()), value);
 }
 
+void Shader::set_float(const std::string &name, float value) const {
+    glUniform1f(glGetUniformLocation(id, name.c_str()), value);
+}
+
 void Shader::destroy() {
     glDeleteProgram(id);
     id = 0;
