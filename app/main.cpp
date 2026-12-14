@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <iostream>
 #include "utils/shader.hpp"
+#include "utils/texture.hpp"
 #include <vector>
 // @formatter:on
 
@@ -23,6 +24,19 @@ struct PolygonState {
     unsigned int ebo = 0;
 
     GLsizei index_count = 0;
+};
+
+// week3 task implementation 
+struct AppState {
+    PolygonState polygon;
+
+    float quadrant_colors[4][4] = {
+        // pastel colors
+        {0.99f, 0.6f, 0.71f, 1.0f},
+        {0.75f, 0.76f, 0.89f, 1.0f},
+        {0.99f, 0.96, 0.71f, 1.0f},
+        {0.97f, 0.96f, 0.92f, 1.0f}
+    };
 };
 
 // function declarations
@@ -85,13 +99,30 @@ int main() {
         glfwTerminate();
         return EXIT_FAILURE;
     }
+    shader.use();
+    shader.set_int("u_texture", 0);
+
+    // Load quadrant textures
+    unsigned int quadrant_textures[4] = {
+        load_texture("resources/textures/quadrant_1"),
+        load_texture("resources/textures/quadrant_2"),
+        load_texture("resources/textures/quadrant_3"),
+        load_texture("resources/textures/quadrant_4")
+    };
+    for (int i = 0; i < 4; i++) {
+        if(quadrant_textures[i] == 0) {
+            std::cerr << "Failed to load textuer for quadrant " << i + 1 << '\n';
+            return EXIT_FAILURE;
+        }
+    }
 
     // Configure vertices and attributes for the unit square
     float vertices[] = {
-        -0.5f, -0.5f, 0.0f, // 0
-         0.5f, -0.5f, 0.0f, // 1
-         0.5f,  0.5f, 0.0f, // 2
-        -0.5f,  0.5f, 0.0f  // 3
+        // Poisitions       // Texture
+        -0.5f, -0.5f, 0.0f, 0.0f, 0.0f,  // 0
+         0.5f, -0.5f, 0.0f, 1.0f, 0.0f,  // 1
+         0.5f,  0.5f, 0.0f, 1.0f, 1.0f,  // 2
+        -0.5f,  0.5f, 0.0f, 0.0f, 1.0f   // 3
     };
 
     unsigned int indices[] = {
@@ -113,8 +144,12 @@ int main() {
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
 
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), nullptr);
+    // Position attribute
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void *)0);
     glEnableVertexAttribArray(0);
+    // Texture attribute
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)(3 * sizeof(float)));
+    glEnableVertexAttribArray(1);
 
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 
@@ -153,7 +188,10 @@ int main() {
     glBindVertexArray(0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 
-    PolygonState polygon;
+    AppState app_state;
+
+    PolygonState &polygon = app_state.polygon;
+
     polygon.n = n;
     polygon.radius = radius;
 
@@ -163,7 +201,7 @@ int main() {
 
     polygon.index_count = static_cast<GLsizei>(polygon_indices.size());
 
-    glfwSetWindowUserPointer(window, &polygon);
+    glfwSetWindowUserPointer(window, &app_state);
 
     // set initial viewport
     int fb_width;
@@ -177,24 +215,31 @@ int main() {
         update(window);
         shader.use();
         glBindVertexArray(vao);
+        shader.set_int("u_use_texture", 1);
+        glActiveTexture(GL_TEXTURE0);
         // I quadrant
+        glBindTexture(GL_TEXTURE_2D, quadrant_textures[0]);
         shader.set_vec2("u_translation", 0.5f, 0.5f);
-        shader.set_vec4("ourColor", 0.99f, 0.6f, 0.71f, 1.0f);
+        shader.set_vec4("ourColor", app_state.quadrant_colors[0][0], app_state.quadrant_colors[0][1], app_state.quadrant_colors[0][2], app_state.quadrant_colors[0][3]);
         glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
         // II quadrant
+        glBindTexture(GL_TEXTURE_2D, quadrant_textures[1]);
         shader.set_vec2("u_translation", -0.5f, 0.5f);
-        shader.set_vec4("ourColor", 0.75f, 0.76f, 0.89f, 1.0f);
+        shader.set_vec4("ourColor", app_state.quadrant_colors[1][0], app_state.quadrant_colors[1][1], app_state.quadrant_colors[1][2], app_state.quadrant_colors[1][3]);
         glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
         // III quadrant
+        glBindTexture(GL_TEXTURE_2D, quadrant_textures[2]);
         shader.set_vec2("u_translation", -0.5f, -0.5f);
-        shader.set_vec4("ourColor", 0.99f, 0.96f, 0.71f, 1.0f);
+        shader.set_vec4("ourColor", app_state.quadrant_colors[2][0], app_state.quadrant_colors[2][1], app_state.quadrant_colors[2][2], app_state.quadrant_colors[2][3]);
         glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
         // IV quadrant
+        glBindTexture(GL_TEXTURE_2D, quadrant_textures[3]);
         shader.set_vec2("u_translation", 0.5f, -0.5f);
-        shader.set_vec4("ourColor", 0.97f, 0.96f, 0.92f, 1.0f);
+        shader.set_vec4("ourColor", app_state.quadrant_colors[3][0], app_state.quadrant_colors[3][1], app_state.quadrant_colors[3][2], app_state.quadrant_colors[3][3]);
         glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
         // regular polygon
-        // reset translation for regular polygon
+        // reset u_use_texture and translation for regular polygon
+        shader.set_int("u_use_texture", 0);
         shader.set_vec2("u_translation", 0.0f, 0.0f);
         glBindVertexArray(polygon_vao);
         shader.set_vec4("ourColor", 0.65f, 0.58f, 0.85f, 1.0f);
@@ -205,6 +250,7 @@ int main() {
     glDeleteVertexArrays(1, &vao);
     glDeleteBuffers(1, &vbo);
     glDeleteBuffers(1, &ebo);
+    glDeleteTextures(4, quadrant_textures);
     shader.destroy();
     glDeleteVertexArrays(1, &polygon_vao);
     glDeleteBuffers(1, &polygon_vbo);
@@ -227,6 +273,33 @@ void key_callback(GLFWwindow *window, int key, int scancode, int action, int mod
     // ESC - close window
     if (key == GLFW_KEY_ESCAPE) {
         glfwSetWindowShouldClose(window, true);
+    }
+
+    // SHIFT + digit + R/G/B - change quadrant color
+    if ((mods & GLFW_MOD_SHIFT) && (key == GLFW_KEY_R || key == GLFW_KEY_G || key == GLFW_KEY_B)) {
+        int quadrant_index = -1;
+
+        for (int digit = 1; digit <= 4; digit++) {
+            if (glfwGetKey(window, GLFW_KEY_0 + digit) == GLFW_PRESS) {
+                quadrant_index = digit - 1;
+                break;
+            }
+        }
+
+        if (quadrant_index != -1) {
+            AppState *app_state = static_cast<AppState *>(glfwGetWindowUserPointer(window));
+
+            if (app_state != nullptr) {
+                float *color = app_state->quadrant_colors[quadrant_index];
+
+                color[0] = (key == GLFW_KEY_R) ? 1.0f : 0.0f;
+                color[1] = (key == GLFW_KEY_G) ? 1.0f : 0.0f;
+                color[2] = (key == GLFW_KEY_B) ? 1.0f : 0.0f;
+                color[3] = 1.0f;
+            }
+
+            return;
+        }
     }
 
     // R - red
@@ -290,11 +363,11 @@ void key_callback(GLFWwindow *window, int key, int scancode, int action, int mod
     if (key >= GLFW_KEY_3 && key <= GLFW_KEY_9 && (mods & GLFW_MOD_CONTROL)) {
         int new_n = key - GLFW_KEY_0;
 
-        PolygonState *polygon = static_cast<PolygonState *>(glfwGetWindowUserPointer(window));
+        AppState *app_state = static_cast<AppState *>(glfwGetWindowUserPointer(window));
 
-        if (polygon != nullptr) {
-            polygon->n = new_n;
-            update_polygon(*polygon);
+        if (app_state != nullptr) {
+            app_state->polygon.n = new_n;
+            update_polygon(app_state->polygon);
         }
     }
 }

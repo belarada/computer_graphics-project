@@ -12,6 +12,7 @@ public:
     void use() const;
     void set_vec2(const std::string &name, float x, float y) const;
     void set_vec4(const std::string &name, float x, float y, float z, float w) const;
+    void set_int(const std::string &name, int value) const;
     void destroy();
 
 private:

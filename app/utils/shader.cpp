@@ -82,6 +82,10 @@ void Shader::set_vec4(const std::string& name, float x, float y, float z, float 
     glUniform4f(glGetUniformLocation(id, name.c_str()), x, y, z, w);
 }
 
+void Shader::set_int(const std::string &name, int value) const {
+    glUniform1i(glGetUniformLocation(id, name.c_str()), value);
+}
+
 void Shader::destroy() {
     glDeleteProgram(id);
     id = 0;
