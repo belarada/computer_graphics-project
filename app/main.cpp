@@ -1,65 +1,49 @@
 // @formatter:off
-#include <iostream>
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
-#include <cstdlib>
-#include <vector>
 #include <cmath>
+#include <cstdlib>
+#include <iostream>
+#include "utils/shader.hpp"
+#include <vector>
 // @formatter:on
+
+namespace rg {
 
 // constants
 constexpr float PI = 3.14159265358979323846f;
 
 // polygon struct
-struct PolygonState{
+struct PolygonState {
     int n = 5;
     float radius = 0.5f;
 
-    unsigned int VAO = 0;
-    unsigned int VBO = 0;
-    unsigned int EBO = 0;
+    unsigned int vao = 0;
+    unsigned int vbo = 0;
+    unsigned int ebo = 0;
 
-    GLsizei indexCount = 0;
+    GLsizei index_count = 0;
 };
 
 // function declarations
-void framebuffer_size_callback(GLFWwindow* window, int width, int height);
-void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods);
-void mouse_callback(GLFWwindow* window, int button, int action, int mods);
-void cursor_callback(GLFWwindow* window, double xpos, double ypos);
-void update(GLFWwindow* window);
-void createPolygon(int n, float radius, std::vector<float>& vertices, std::vector<unsigned int>& indices);
-void updatePolygon(PolygonState& polygon);
+void framebuffer_size_callback(GLFWwindow *window, int width, int height);
+void key_callback(GLFWwindow *window, int key, int scancode, int action, int mods);
+void mouse_callback(GLFWwindow *window, int button, int action, int mods);
+void cursor_callback(GLFWwindow *window, double x_pos, double y_pos);
+void update(GLFWwindow *window);
+void create_polygon(int n, float radius, std::vector<float> &vertices, std::vector<unsigned int> &indices);
+void update_polygon(PolygonState &polygon);
 
 // settings
-const unsigned int SCR_WIDTH = 800;
-const unsigned int SCR_HEIGHT = 600;
+constexpr unsigned int SCR_WIDTH = 800;
+constexpr unsigned int SCR_HEIGHT = 600;
 
-// vertex shader
-const char *vertexShaderSource = R"S(
-    #version 330 core
-    layout (location = 0) in vec3 aPos;
-
-    uniform vec2 u_translation;
-
-    void main(){
-        gl_Position = vec4(aPos.xy + u_translation, aPos.z, 1.0);
-    }
-)S";
-
-// fragment shader
-const char *fragmentShaderSource = R"S(
-    #version 330 core
-    out vec4 FragColor;
-    uniform vec4 ourColor;
-
-    void main(){
-        FragColor = ourColor;
-    }
-)S";
+} // namespace rg
 
 int main() {
-    if(!glfwInit()){
+    using namespace rg;
+
+    if (!glfwInit()) {
         std::cout << "Failed to init GLFW!\n";
         return EXIT_FAILURE;
     }
@@ -72,9 +56,9 @@ int main() {
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
 #endif
 
-    // glfw window 
+    // GLFW window
     GLFWwindow *window = glfwCreateWindow(SCR_WIDTH, SCR_HEIGHT, "computer graphics", nullptr, nullptr);
-    if(window == nullptr){
+    if (window == nullptr) {
         std::cout << "Failed to create a window!\n";
         glfwTerminate();
         return EXIT_FAILURE;
@@ -87,67 +71,27 @@ int main() {
     glfwSetMouseButtonCallback(window, mouse_callback);
     glfwSetCursorPosCallback(window, cursor_callback);
 
-    if(!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)){
+    if (!gladLoadGLLoader((GLADloadproc) glfwGetProcAddress)) {
         std::cout << "Failed to init GLAD!\n";
+        glfwDestroyWindow(window);
         glfwTerminate();
         return EXIT_FAILURE;
     }
 
-    // build and compile shader program
-    // --------------------------------
-    // vertex shader
-    int vertexShader = glCreateShader(GL_VERTEX_SHADER);
-    glShaderSource(vertexShader, 1, &vertexShaderSource, nullptr);
-    glCompileShader(vertexShader);
-    // check for shader compile errors
-    int success;
-    char infoLog[512];
-    glGetShaderiv(vertexShader, GL_COMPILE_STATUS, &success);
-    if(!success){
-        glGetShaderInfoLog(vertexShader, 512, nullptr, infoLog);
-        std::cout << "ERROR::SHADER::VERTEX::COMPILATION_FAILED\n" << infoLog << std::endl;
-    }
-    // fragment shader
-    int fragmentShader = glCreateShader(GL_FRAGMENT_SHADER);
-    glShaderSource(fragmentShader, 1, &fragmentShaderSource, nullptr);
-    glCompileShader(fragmentShader);
-    // check for shader compile errors
-    glGetShaderiv(fragmentShader, GL_COMPILE_STATUS, &success);
-    if(!success){
-        glGetShaderInfoLog(fragmentShader, 512, nullptr, infoLog);
-        std::cout << "ERROR::SHADER::FRAGMENT::COMPILATION_FAILED\n" << infoLog << std::endl;
-    }
-    // link shaders
-    int shaderProgram = glCreateProgram();
-    glAttachShader(shaderProgram, vertexShader);
-    glAttachShader(shaderProgram, fragmentShader);
-    glLinkProgram(shaderProgram);
-    // check for linking errors
-    glGetProgramiv(shaderProgram, GL_LINK_STATUS, &success);
-    if(!success){
-        glGetProgramInfoLog(shaderProgram, 512, nullptr, infoLog);
-        std::cout << "ERROR::SHADER::PROGRAM::LINKING_FAILED\n" << infoLog << std::endl;
-    }
-
-    int colorLocation = glGetUniformLocation(shaderProgram, "ourColor");
-    int translationLocation = glGetUniformLocation(shaderProgram, "u_translation");
-    if(colorLocation == -1){
-        std::cout << "Failed to find uniform 'ourColor'!\n";
+    // Load and compile shader files
+    Shader shader("resources/shaders/flat_color.vs", "resources/shaders/flat_color.fs");
+    if (shader.id == 0) {
+        glfwDestroyWindow(window);
+        glfwTerminate();
         return EXIT_FAILURE;
     }
-    if(translationLocation == -1){
-        std::cout << "Failed to find uniform 'u_translation'!\n";
-        return EXIT_FAILURE;
-    }
-    glDeleteShader(vertexShader);
-    glDeleteShader(fragmentShader);
 
-    // set up vertex data and cofigure vertex attributes
+    // Configure vertices and attributes for the unit square
     float vertices[] = {
-        -0.5f, -0.5f, 0.0f,  // 0
-        0.5f, -0.5f, 0.0f,   // 1
-        0.5f, 0.5f, 0.0f,    // 2
-        -0.5f, 0.5f, 0.0f    // 3
+        -0.5f, -0.5f, 0.0f, // 0
+         0.5f, -0.5f, 0.0f, // 1
+         0.5f,  0.5f, 0.0f, // 2
+        -0.5f,  0.5f, 0.0f  // 3
     };
 
     unsigned int indices[] = {
@@ -155,53 +99,57 @@ int main() {
         0, 2, 3
     };
 
-    unsigned int VBO, VAO, EBO;
-    glGenVertexArrays(1, &VAO);
-    glGenBuffers(1, &VBO);
-    glGenBuffers(1, &EBO);
-    glBindVertexArray(VAO);
+    unsigned int vbo;
+    unsigned int vao;
+    unsigned int ebo;
+    glGenVertexArrays(1, &vao);
+    glGenBuffers(1, &vbo);
+    glGenBuffers(1, &ebo);
+    glBindVertexArray(vao);
 
-    glBindBuffer(GL_ARRAY_BUFFER, VBO);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
 
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
 
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3*sizeof(float), (void*)0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), nullptr);
     glEnableVertexAttribArray(0);
 
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 
     glBindVertexArray(0);
 
-    // polygon geometry
-    int n = 5;
-    float radius = 0.5f;
+    // Polygon geometry
+    const int n = 5;
+    const float radius = 0.5f;
 
-    std::vector<float> polygonVertices;
-    std::vector<unsigned int> polygonIndices;
+    std::vector<float> polygon_vertices;
+    std::vector<unsigned int> polygon_indices;
 
-    createPolygon(n, radius, polygonVertices, polygonIndices);
+    create_polygon(n, radius, polygon_vertices, polygon_indices);
 
-    unsigned int polygonVAO, polygonVBO, polygonEBO;
-    
-    glGenVertexArrays(1, &polygonVAO);
-    glGenBuffers(1, &polygonVBO);
-    glGenBuffers(1, &polygonEBO);
+    unsigned int polygon_vao;
+    unsigned int polygon_vbo;
+    unsigned int polygon_ebo;
 
-    glBindVertexArray(polygonVAO);
+    glGenVertexArrays(1, &polygon_vao);
+    glGenBuffers(1, &polygon_vbo);
+    glGenBuffers(1, &polygon_ebo);
+
+    glBindVertexArray(polygon_vao);
     // vertex buffer
-    glBindBuffer(GL_ARRAY_BUFFER, polygonVBO);
-    glBufferData(GL_ARRAY_BUFFER, polygonVertices.size() * sizeof(float), polygonVertices.data(), GL_STATIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, polygon_vbo);
+    glBufferData(GL_ARRAY_BUFFER, polygon_vertices.size() * sizeof(float), polygon_vertices.data(), GL_STATIC_DRAW);
 
     // element buffer
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, polygonEBO);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, polygonIndices.size() * sizeof(unsigned int), polygonIndices.data(), GL_STATIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, polygon_ebo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, polygon_indices.size() * sizeof(unsigned int), polygon_indices.data(), GL_STATIC_DRAW);
 
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3*sizeof(float), (void*) 0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), nullptr);
 
     glEnableVertexAttribArray(0);
-    
+
     glBindVertexArray(0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 
@@ -209,134 +157,144 @@ int main() {
     polygon.n = n;
     polygon.radius = radius;
 
-    polygon.VAO = polygonVAO;
-    polygon.VBO = polygonVBO;
-    polygon.EBO = polygonEBO;
+    polygon.vao = polygon_vao;
+    polygon.vbo = polygon_vbo;
+    polygon.ebo = polygon_ebo;
 
-    polygon.indexCount = static_cast<GLsizei>(polygonIndices.size());
+    polygon.index_count = static_cast<GLsizei>(polygon_indices.size());
 
     glfwSetWindowUserPointer(window, &polygon);
 
     // set initial viewport
-    int fbWidth, fbHeight;
-    glfwGetFramebufferSize(window, &fbWidth, &fbHeight);
-    glViewport(0,0, fbWidth, fbHeight);
+    int fb_width;
+    int fb_height;
+    glfwGetFramebufferSize(window, &fb_width, &fb_height);
+    glViewport(0, 0, fb_width, fb_height);
 
-    //render loop
-    while(!glfwWindowShouldClose(window)){
+    // Render loop
+    while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
         update(window);
-        glUseProgram(shaderProgram);
-        glBindVertexArray(VAO);
+        shader.use();
+        glBindVertexArray(vao);
         // I quadrant
-        glUniform2f(translationLocation, 0.5f, 0.5f);
-        glUniform4f(colorLocation, 0.99f, 0.6f, 0.71f, 1.0f);
-        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, (void*)0);
+        shader.set_vec2("u_translation", 0.5f, 0.5f);
+        shader.set_vec4("ourColor", 0.99f, 0.6f, 0.71f, 1.0f);
+        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
         // II quadrant
-        glUniform2f(translationLocation, -0.5f, 0.5f);
-        glUniform4f(colorLocation, 0.75f, 0.76f, 0.89f, 1.0f);
-        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, (void*)0);
+        shader.set_vec2("u_translation", -0.5f, 0.5f);
+        shader.set_vec4("ourColor", 0.75f, 0.76f, 0.89f, 1.0f);
+        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
         // III quadrant
-        glUniform2f(translationLocation, -0.5f, -0.5f);
-        glUniform4f(colorLocation, 0.99f, 0.96f, 0.71f, 1.0f);
-        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, (void*)0);
+        shader.set_vec2("u_translation", -0.5f, -0.5f);
+        shader.set_vec4("ourColor", 0.99f, 0.96f, 0.71f, 1.0f);
+        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
         // IV quadrant
-        glUniform2f(translationLocation, 0.5f, -0.5f);
-        glUniform4f(colorLocation, 0.97f, 0.96f, 0.92f, 1.0f);
-        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, (void*)0);
+        shader.set_vec2("u_translation", 0.5f, -0.5f);
+        shader.set_vec4("ourColor", 0.97f, 0.96f, 0.92f, 1.0f);
+        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
         // regular polygon
         // reset translation for regular polygon
-        glUniform2f(translationLocation, 0.0f, 0.0f);
-        glBindVertexArray(polygonVAO);
-        glUniform4f(colorLocation, 0.65f, 0.58f, 0.85f, 1.0f);
-        glDrawElements(GL_TRIANGLES, polygon.indexCount, GL_UNSIGNED_INT, (void*) 0);
+        shader.set_vec2("u_translation", 0.0f, 0.0f);
+        glBindVertexArray(polygon_vao);
+        shader.set_vec4("ourColor", 0.65f, 0.58f, 0.85f, 1.0f);
+        glDrawElements(GL_TRIANGLES, polygon.index_count, GL_UNSIGNED_INT, nullptr);
         glfwSwapBuffers(window);
     }
 
-    glDeleteVertexArrays(1, &VAO);
-    glDeleteBuffers(1, &VBO);
-    glDeleteBuffers(1, &EBO);
-    glDeleteProgram(shaderProgram);
-    glDeleteVertexArrays(1, &polygonVAO);
-    glDeleteBuffers(1, &polygonVBO);
-    glDeleteBuffers(1, &polygonEBO);
+    glDeleteVertexArrays(1, &vao);
+    glDeleteBuffers(1, &vbo);
+    glDeleteBuffers(1, &ebo);
+    shader.destroy();
+    glDeleteVertexArrays(1, &polygon_vao);
+    glDeleteBuffers(1, &polygon_vbo);
+    glDeleteBuffers(1, &polygon_ebo);
+    glfwDestroyWindow(window);
     glfwTerminate();
     return 0;
 }
 
+namespace rg {
+
 // ------------------------------------------
 // keyboard callback
 // ------------------------------------------
-void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods){
-    if(action != GLFW_PRESS){
+void key_callback(GLFWwindow *window, int key, int scancode, int action, int mods) {
+    if (action != GLFW_PRESS) {
         return;
     }
 
     // ESC - close window
-    if(key == GLFW_KEY_ESCAPE){
+    if (key == GLFW_KEY_ESCAPE) {
         glfwSetWindowShouldClose(window, true);
     }
 
     // R - red
-    if(key == GLFW_KEY_R){
+    if (key == GLFW_KEY_R) {
         glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
     }
 
     // G - green
-    if(key == GLFW_KEY_G){
+    if (key == GLFW_KEY_G) {
         glClearColor(0.0f, 1.0f, 0.0f, 1.0f);
     }
 
     // B - blue
-    if(key == GLFW_KEY_B){
+    if (key == GLFW_KEY_B) {
         glClearColor(0.0f, 0.0f, 1.0f, 1.0f);
     }
 
     // CTRL + UP - decrease window height
-    if(key == GLFW_KEY_UP && (mods & GLFW_MOD_CONTROL)){
-        int width, height;
+    if (key == GLFW_KEY_UP && (mods & GLFW_MOD_CONTROL)) {
+        int width;
+        int height;
         glfwGetWindowSize(window, &width, &height);
-        if(height - 25 < 150)
+        if (height - 25 < 150) {
             height = 150;
-        else
+        } else {
             height -= 25;
+        }
         glfwSetWindowSize(window, width, height);
     }
 
     // CTRL + DOWN - increase window height
-    if(key == GLFW_KEY_DOWN && (mods & GLFW_MOD_CONTROL)){
-        int width, height;
+    if (key == GLFW_KEY_DOWN && (mods & GLFW_MOD_CONTROL)) {
+        int width;
+        int height;
         glfwGetWindowSize(window, &width, &height);
         glfwSetWindowSize(window, width, height + 25);
     }
 
     // CTRL + LEFT - decrease window width
-    if(key == GLFW_KEY_LEFT && (mods & GLFW_MOD_CONTROL)){
-        int width, height;
+    if (key == GLFW_KEY_LEFT && (mods & GLFW_MOD_CONTROL)) {
+        int width;
+        int height;
         glfwGetWindowSize(window, &width, &height);
-        if(width - 25 < 200)
+        if (width - 25 < 200) {
             width = 200;
-        else
+        } else {
             width -= 25;
+        }
         glfwSetWindowSize(window, width, height);
     }
 
     // CTRL + RIGHT - increase window width
-    if(key == GLFW_KEY_RIGHT && (mods & GLFW_MOD_CONTROL)){
-        int width, height;
+    if (key == GLFW_KEY_RIGHT && (mods & GLFW_MOD_CONTROL)) {
+        int width;
+        int height;
         glfwGetWindowSize(window, &width, &height);
         glfwSetWindowSize(window, width + 25, height);
     }
 
-    // CTRL _ digit - change polygon
-    if(key >= GLFW_KEY_3 && key <= GLFW_KEY_9 && (mods & GLFW_MOD_CONTROL)){
-        int newN = key - GLFW_KEY_0;
+    // CTRL + digit - change polygon
+    if (key >= GLFW_KEY_3 && key <= GLFW_KEY_9 && (mods & GLFW_MOD_CONTROL)) {
+        int new_n = key - GLFW_KEY_0;
 
-        PolygonState* polygon = static_cast<PolygonState*>(glfwGetWindowUserPointer(window));
+        PolygonState *polygon = static_cast<PolygonState *>(glfwGetWindowUserPointer(window));
 
-        if(polygon != nullptr){
-            polygon->n = newN;
-            updatePolygon(*polygon);
+        if (polygon != nullptr) {
+            polygon->n = new_n;
+            update_polygon(*polygon);
         }
     }
 }
@@ -344,9 +302,9 @@ void key_callback(GLFWwindow* window, int key, int scancode, int action, int mod
 // ------------------------------------------
 // mouse callback
 // ------------------------------------------
-void mouse_callback(GLFWwindow* window, int button, int action, int mods){
+void mouse_callback(GLFWwindow *window, int button, int action, int mods) {
     // MOUSE LEFT - random window color
-    if(button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS){
+    if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS) {
         float r = static_cast<float>(std::rand()) / RAND_MAX;
         float g = static_cast<float>(std::rand()) / RAND_MAX;
         float b = static_cast<float>(std::rand()) / RAND_MAX;
@@ -358,51 +316,55 @@ void mouse_callback(GLFWwindow* window, int button, int action, int mods){
 // ------------------------------------------
 // cursor callback
 // ------------------------------------------
-void cursor_callback(GLFWwindow* window, double xpos, double ypos){
-    bool shiftPressed = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS;
-    if(!shiftPressed)
+void cursor_callback(GLFWwindow *window, double x_pos, double y_pos) {
+    bool shift_pressed = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS;
+    if (!shift_pressed) {
         return;
-    
-    int width, height;
+    }
+
+    int width;
+    int height;
     glfwGetWindowSize(window, &width, &height);
 
-    if(width <= 0 || height <= 0)
+    if (width <= 0 || height <= 0) {
         return;
-    
-    double x = xpos / width;
-    double y = 1.0 - ypos / height;
+    }
+
+    double x = x_pos / width;
+    double y = 1.0 - y_pos / height;
 
     glClearColor(static_cast<float>(x), static_cast<float>(y), 0.0f, 1.0f);
 }
 // ------------------------------------------
 // framebuffer callback
 // ------------------------------------------
-void framebuffer_size_callback(GLFWwindow* window, int width, int height){
-    glViewport(0,0,width, height);
+void framebuffer_size_callback(GLFWwindow *window, int width, int height) {
+    glViewport(0, 0, width, height);
 }
 
 // ------------------------------------------
 // update
 // ------------------------------------------
-void update(GLFWwindow* window){
+void update(GLFWwindow *window) {
     glClear(GL_COLOR_BUFFER_BIT);
 }
 
 // ------------------------------------------
-// create polygon 
+// create polygon
 // ------------------------------------------
-void createPolygon(int n, float radius, std::vector<float>& vertices, std::vector<unsigned int>& indices){
+void create_polygon(int n, float radius, std::vector<float> &vertices, std::vector<unsigned int> &indices) {
     vertices.clear();
     indices.clear();
 
-    if(n < 3)
+    if (n < 3) {
         return;
-    
+    }
+
     // center
     vertices.insert(vertices.end(), {0.0f, 0.0f, 0.0f});
 
     // polygon vertices
-    for(int i = 0; i<n; i++){
+    for (int i = 0; i < n; i++) {
         float angle = PI / 2.0f + 2.0f * PI * i / n;
 
         float x = radius * std::cos(angle);
@@ -413,36 +375,37 @@ void createPolygon(int n, float radius, std::vector<float>& vertices, std::vecto
         vertices.push_back(0.0f);
     }
     // triangle indices
-    for(int i = 0; i<n; i++){
+    for (int i = 0; i < n; i++) {
         indices.push_back(0);
-        indices.push_back(i+1);
-        indices.push_back((i+1)%n + 1);
+        indices.push_back(i + 1);
+        indices.push_back((i + 1) % n + 1);
     }
 }
 
 // ------------------------------------------
-// update polygon 
+// update polygon
 // ------------------------------------------
-void updatePolygon(PolygonState& polygon){
+void update_polygon(PolygonState &polygon) {
     std::vector<float> vertices;
     std::vector<unsigned int> indices;
 
-    createPolygon(polygon.n, polygon.radius, vertices, indices);
+    create_polygon(polygon.n, polygon.radius, vertices, indices);
 
     // update vertex buffer
-    glBindBuffer(GL_ARRAY_BUFFER, polygon.VBO);
+    glBindBuffer(GL_ARRAY_BUFFER, polygon.vbo);
 
     glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), vertices.data(), GL_DYNAMIC_DRAW);
 
     // update element buffer
-    glBindVertexArray(polygon.VAO);
+    glBindVertexArray(polygon.vao);
 
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, polygon.EBO);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, polygon.ebo);
 
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int), indices.data(), GL_DYNAMIC_DRAW);
 
-    polygon.indexCount = static_cast<GLsizei>(indices.size());
+    polygon.index_count = static_cast<GLsizei>(indices.size());
 
     glBindVertexArray(0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
+} // namespace rg
