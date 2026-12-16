@@ -48,13 +48,7 @@ int main() {
 #endif
 
     // Create window
-    GLFWwindow *window = glfwCreateWindow(
-        SCR_WIDTH,
-        SCR_HEIGHT,
-        "computer graphics",
-        nullptr,
-        nullptr
-    );
+    GLFWwindow *window = glfwCreateWindow(SCR_WIDTH, SCR_HEIGHT, "computer graphics", nullptr, nullptr);
 
     if (window == nullptr) {
         std::cerr << "Failed to create window!\n";
@@ -64,9 +58,7 @@ int main() {
 
     glfwMakeContextCurrent(window);
 
-    glfwSetWindowSizeLimits(
-        window, 200, 150, GLFW_DONT_CARE, GLFW_DONT_CARE
-    );
+    glfwSetWindowSizeLimits(window, 200, 150, GLFW_DONT_CARE, GLFW_DONT_CARE);
 
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
     glfwSetKeyCallback(window, key_callback);
@@ -90,10 +82,7 @@ int main() {
     glClearColor(0.12f, 0.14f, 0.18f, 1.0f);
 
     // Shader
-    Shader shader(
-        "resources/shaders/flat_color.vs",
-        "resources/shaders/flat_color.fs"
-    );
+    Shader shader("resources/shaders/flat_color.vs", "resources/shaders/flat_color.fs");
 
     if (shader.id == 0) {
         glfwDestroyWindow(window);
@@ -102,11 +91,22 @@ int main() {
     }
 
     // Floor texture
-    unsigned int floor_texture =
-        load_texture("resources/textures/floor.jpeg");
+    unsigned int floor_texture = load_texture("resources/textures/floor.jpeg");
 
     if (floor_texture == 0) {
         std::cerr << "Failed to load floor texture!\n";
+        shader.destroy();
+        glfwDestroyWindow(window);
+        glfwTerminate();
+        return EXIT_FAILURE;
+    }
+
+    // Cube texture
+    unsigned int cube_texture = load_texture("resources/textures/cube");
+
+    if (cube_texture == 0) {
+        std::cerr << "Failed to load cube texture!\n";
+        glDeleteTextures(1, &floor_texture);
         shader.destroy();
         glfwDestroyWindow(window);
         glfwTerminate();
@@ -125,6 +125,57 @@ int main() {
     unsigned int indices[] = {
         0, 1, 2,
         0, 2, 3
+    };
+
+    // Cube geometry: positions and texture coordinates
+    float cube_vertices[] = {
+        // Back face
+        -0.5f, -0.5f, -0.5f, 0.0f, 0.0f,
+         0.5f, -0.5f, -0.5f, 1.0f, 0.0f,
+         0.5f,  0.5f, -0.5f, 1.0f, 1.0f,
+         0.5f,  0.5f, -0.5f, 1.0f, 1.0f,
+        -0.5f,  0.5f, -0.5f, 0.0f, 1.0f,
+        -0.5f, -0.5f, -0.5f, 0.0f, 0.0f,
+
+        // Front face
+        -0.5f, -0.5f,  0.5f, 0.0f, 0.0f,
+         0.5f, -0.5f,  0.5f, 1.0f, 0.0f,
+         0.5f,  0.5f,  0.5f, 1.0f, 1.0f,
+         0.5f,  0.5f,  0.5f, 1.0f, 1.0f,
+        -0.5f,  0.5f,  0.5f, 0.0f, 1.0f,
+        -0.5f, -0.5f,  0.5f, 0.0f, 0.0f,
+
+        // Left face
+        -0.5f,  0.5f,  0.5f, 1.0f, 0.0f,
+        -0.5f,  0.5f, -0.5f, 1.0f, 1.0f,
+        -0.5f, -0.5f, -0.5f, 0.0f, 1.0f,
+        -0.5f, -0.5f, -0.5f, 0.0f, 1.0f,
+        -0.5f, -0.5f,  0.5f, 0.0f, 0.0f,
+        -0.5f,  0.5f,  0.5f, 1.0f, 0.0f,
+
+        // Right face
+         0.5f,  0.5f,  0.5f, 1.0f, 0.0f,
+         0.5f,  0.5f, -0.5f, 1.0f, 1.0f,
+         0.5f, -0.5f, -0.5f, 0.0f, 1.0f,
+         0.5f, -0.5f, -0.5f, 0.0f, 1.0f,
+         0.5f, -0.5f,  0.5f, 0.0f, 0.0f,
+         0.5f,  0.5f,  0.5f, 1.0f, 0.0f,
+
+        // Bottom face
+        -0.5f, -0.5f, -0.5f, 0.0f, 1.0f,
+         0.5f, -0.5f, -0.5f, 1.0f, 1.0f,
+         0.5f, -0.5f,  0.5f, 1.0f, 0.0f,
+         0.5f, -0.5f,  0.5f, 1.0f, 0.0f,
+        -0.5f, -0.5f,  0.5f, 0.0f, 0.0f,
+        -0.5f, -0.5f, -0.5f, 0.0f, 1.0f,
+
+        // Top face
+        -0.5f,  0.5f, -0.5f, 0.0f, 1.0f,
+         0.5f,  0.5f, -0.5f, 1.0f, 1.0f,
+         0.5f,  0.5f,  0.5f, 1.0f, 0.0f,
+         0.5f,  0.5f,  0.5f, 1.0f, 0.0f,
+        -0.5f,  0.5f,  0.5f, 0.0f, 0.0f,
+        -0.5f,  0.5f, -0.5f, 0.0f, 1.0f
     };
 
     // Coordinate axes
@@ -154,34 +205,17 @@ int main() {
     glBindVertexArray(vao);
 
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
-    glBufferData(
-        GL_ARRAY_BUFFER,
-        sizeof(vertices),
-        vertices,
-        GL_STATIC_DRAW
-    );
+    glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
 
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
-    glBufferData(
-        GL_ELEMENT_ARRAY_BUFFER,
-        sizeof(indices),
-        indices,
-        GL_STATIC_DRAW
-    );
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
 
     // Position attribute
-    glVertexAttribPointer(
-        0, 3, GL_FLOAT, GL_FALSE,
-        5 * sizeof(float), nullptr
-    );
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), nullptr);
     glEnableVertexAttribArray(0);
 
     // Texture coordinate attribute
-    glVertexAttribPointer(
-        1, 2, GL_FLOAT, GL_FALSE,
-        5 * sizeof(float),
-        (void *)(3 * sizeof(float))
-    );
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void *)(3 * sizeof(float)));
     glEnableVertexAttribArray(1);
 
     glBindVertexArray(0);
@@ -196,18 +230,31 @@ int main() {
     glBindVertexArray(axis_vao);
 
     glBindBuffer(GL_ARRAY_BUFFER, axis_vbo);
-    glBufferData(
-        GL_ARRAY_BUFFER,
-        sizeof(axis_vertices),
-        axis_vertices,
-        GL_STATIC_DRAW
-    );
+    glBufferData(GL_ARRAY_BUFFER, sizeof(axis_vertices), axis_vertices, GL_STATIC_DRAW);
 
-    glVertexAttribPointer(
-        0, 3, GL_FLOAT, GL_FALSE,
-        3 * sizeof(float), nullptr
-    );
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), nullptr);
     glEnableVertexAttribArray(0);
+
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    // Cube VAO and VBO
+    unsigned int cube_vao;
+    unsigned int cube_vbo;
+
+    glGenVertexArrays(1, &cube_vao);
+    glGenBuffers(1, &cube_vbo);
+
+    glBindVertexArray(cube_vao);
+
+    glBindBuffer(GL_ARRAY_BUFFER, cube_vbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(cube_vertices), cube_vertices, GL_STATIC_DRAW);
+
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), nullptr);
+    glEnableVertexAttribArray(0);
+
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void *)(3 * sizeof(float)));
+    glEnableVertexAttribArray(1);
 
     glBindVertexArray(0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
@@ -216,32 +263,32 @@ int main() {
     AppState app_state;
     glfwSetWindowUserPointer(window, &app_state);
 
+    // Cube transformations
+    const glm::vec3 cube_positions[4] = {glm::vec3(-1.0f, 0.0f, -1.0f), glm::vec3(1.0f, 0.0f, -1.0f), glm::vec3(-1.0f, 0.0f, 1.0f), glm::vec3(1.0f, 0.0f, 1.0f)};
+    const float cube_sizes[4] = {0.55f, 0.75f, 0.45f, 0.65f};
+    const float cube_angles[4] = {0.0f, 25.0f, 45.0f, 65.0f};
+
     // Render loop
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
 
-        // Shader hot reloading
+        // Shader reloading
         shader.check_for_changes();
 
         // Texture filtering
         if (app_state.filtering_changed) {
-            GLint filter = app_state.linear_filtering
-                               ? GL_LINEAR
-                               : GL_NEAREST;
+            GLint filter = app_state.linear_filtering ? GL_LINEAR : GL_NEAREST;
 
             glBindTexture(GL_TEXTURE_2D, floor_texture);
 
-            glTexParameteri(
-                GL_TEXTURE_2D,
-                GL_TEXTURE_MIN_FILTER,
-                filter
-            );
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
 
-            glTexParameteri(
-                GL_TEXTURE_2D,
-                GL_TEXTURE_MAG_FILTER,
-                filter
-            );
+            // Cube texture filtering
+            glBindTexture(GL_TEXTURE_2D, cube_texture);
+
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
 
             app_state.filtering_changed = false;
         }
@@ -252,41 +299,22 @@ int main() {
         shader.set_int("u_texture", 0);
 
         // View matrix
-        glm::mat4 view = glm::lookAt(
-            glm::vec3(2.5f, 2.0f, 3.0f),
-            glm::vec3(0.0f, 0.0f, 0.0f),
-            glm::vec3(0.0f, 1.0f, 0.0f)
-        );
+        glm::mat4 view = glm::lookAt(glm::vec3(2.5f, 2.0f, 3.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
 
         // Projection matrix
         int framebuffer_width;
         int framebuffer_height;
 
-        glfwGetFramebufferSize(
-            window,
-            &framebuffer_width,
-            &framebuffer_height
-        );
+        glfwGetFramebufferSize(window, &framebuffer_width, &framebuffer_height);
 
-        float aspect_ratio =
-            static_cast<float>(framebuffer_width) /
-            static_cast<float>(
-                framebuffer_height > 0 ? framebuffer_height : 1
-            );
+        float aspect_ratio = static_cast<float>(framebuffer_width) / static_cast<float>(framebuffer_height > 0 ? framebuffer_height : 1);
 
-        glm::mat4 projection = glm::perspective(
-            glm::radians(45.0f),
-            aspect_ratio,
-            0.1f,
-            100.0f
-        );
+        glm::mat4 projection = glm::perspective(glm::radians(45.0f), aspect_ratio, 0.1f, 100.0f);
 
         shader.set_mat4("view", view);
         shader.set_mat4("projection", projection);
 
-        // ------------------------------
         // Textured floor
-        // ------------------------------
         glBindVertexArray(vao);
 
         glActiveTexture(GL_TEXTURE0);
@@ -296,29 +324,39 @@ int main() {
 
         glm::mat4 floor_model = glm::mat4(1.0f);
 
-        floor_model = glm::rotate(
-            floor_model,
-            glm::radians(-90.0f),
-            glm::vec3(1.0f, 0.0f, 0.0f)
-        );
+        floor_model = glm::rotate(floor_model, glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
 
-        floor_model = glm::scale(
-            floor_model,
-            glm::vec3(4.0f, 4.0f, 1.0f)
-        );
+        floor_model = glm::scale(floor_model, glm::vec3(4.0f, 4.0f, 1.0f));
 
         shader.set_mat4("model", floor_model);
 
-        glDrawElements(
-            GL_TRIANGLES,
-            6,
-            GL_UNSIGNED_INT,
-            nullptr
-        );
+        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
 
-        // ------------------------------
+        // Textured cubes
+        glBindVertexArray(cube_vao);
+
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, cube_texture);
+
+        shader.set_int("u_texture", 0);
+        shader.set_int("u_use_texture", 1);
+
+        for (int i = 0; i < 4; i++) {
+            glm::mat4 model = glm::mat4(1.0f);
+
+            // Translation
+            model = glm::translate(model, glm::vec3(cube_positions[i].x, cube_sizes[i] / 2.0f, cube_positions[i].z));
+            // Rotation
+            model = glm::rotate(model, glm::radians(cube_angles[i]), glm::vec3(0.0f, 1.0f, 0.0f));
+            // Scaling
+            model = glm::scale(model, glm::vec3(cube_sizes[i]));
+
+            shader.set_mat4("model", model);
+
+            glDrawArrays(GL_TRIANGLES, 0, 36);
+        }
+
         // Coordinate axes
-        // ------------------------------
         glDisable(GL_DEPTH_TEST);
 
         glBindVertexArray(axis_vao);
@@ -328,15 +366,15 @@ int main() {
 
         glLineWidth(2.0f);
 
-        // X axis - red
+        // X axis
         shader.set_vec4("ourColor", 1.0f, 0.0f, 0.0f, 1.0f);
         glDrawArrays(GL_LINES, 0, 2);
 
-        // Y axis - green
+        // Y axis
         shader.set_vec4("ourColor", 0.0f, 1.0f, 0.0f, 1.0f);
         glDrawArrays(GL_LINES, 2, 2);
 
-        // Z axis - blue
+        // Z axis
         shader.set_vec4("ourColor", 0.0f, 0.0f, 1.0f, 1.0f);
         glDrawArrays(GL_LINES, 4, 2);
 
@@ -357,6 +395,11 @@ int main() {
 
     glDeleteTextures(1, &floor_texture);
 
+    glDeleteVertexArrays(1, &cube_vao);
+    glDeleteBuffers(1, &cube_vbo);
+
+    glDeleteTextures(1, &cube_texture);
+
     shader.destroy();
 
     glfwDestroyWindow(window);
@@ -368,13 +411,7 @@ int main() {
 namespace rg {
 
 // Keyboard callback
-void key_callback(
-    GLFWwindow *window,
-    int key,
-    int scancode,
-    int action,
-    int mods
-) {
+void key_callback(GLFWwindow *window, int key, int scancode, int action, int mods) {
     if (action != GLFW_PRESS) {
         return;
     }
@@ -398,11 +435,7 @@ void key_callback(
 }
 
 // Framebuffer callback
-void framebuffer_size_callback(
-    GLFWwindow *window,
-    int width,
-    int height
-) {
+void framebuffer_size_callback(GLFWwindow *window, int width, int height) {
     glViewport(0, 0, width, height);
 }
 
