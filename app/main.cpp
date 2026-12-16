@@ -7,6 +7,9 @@
 #include "utils/shader.hpp"
 #include "utils/texture.hpp"
 #include <vector>
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
 // @formatter:on
 
 namespace rg {
@@ -129,6 +132,15 @@ int main() {
         -0.5f,  0.5f, 0.0f, 0.0f, 1.0f   // 3
     };
 
+    float axis_vertices[] = {
+        -1.0f, 0.0f, 0.0f,               // x axis
+         1.0f, 0.0f, 0.0f,
+        0.0f, -1.0f, 0.0f,               // y axis 
+        0.0f, 1.0f, 0.0f, 
+        0.0f, 0.0f, -1.0f,               // z axis
+        0.0f, 0.0f, 1.0f
+    };
+
     unsigned int indices[] = {
         0, 1, 2,
         0, 2, 3
@@ -137,14 +149,14 @@ int main() {
     unsigned int vbo;
     unsigned int vao;
     unsigned int ebo;
+
     glGenVertexArrays(1, &vao);
     glGenBuffers(1, &vbo);
     glGenBuffers(1, &ebo);
-    glBindVertexArray(vao);
 
+    glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
-
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
 
@@ -158,6 +170,23 @@ int main() {
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 
     glBindVertexArray(0);
+
+
+    unsigned int axis_vao;
+    unsigned int axis_vbo;
+   
+    glGenVertexArrays(1, &axis_vao);
+    glGenBuffers(1, &axis_vbo);
+    
+    glBindVertexArray(axis_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, axis_vbo);
+    
+    glBufferData(GL_ARRAY_BUFFER, sizeof(axis_vertices), axis_vertices, GL_STATIC_DRAW);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
+    
+    glEnableVertexAttribArray(0);
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
 
     // Polygon geometry
     const int n = 5;
@@ -232,38 +261,92 @@ int main() {
         shader.use();
         glBindVertexArray(vao);
         shader.set_int("u_use_texture", 1);
+        glm::mat4 identity = glm::mat4(1.0f);
+        shader.set_mat4("view", identity);
+        shader.set_mat4("projection", identity);
         glActiveTexture(GL_TEXTURE0);
         // I quadrant
         glBindTexture(GL_TEXTURE_2D, quadrant_textures[0]);
-        shader.set_vec2("u_translation", 0.5f, 0.5f);
+        glm::mat4 model = glm::mat4(1.0f);
+        model = glm::translate(model, glm::vec3(0.5f, 0.5f, 0.0f));
+        shader.set_mat4("model", model);
         shader.set_vec4("ourColor", app_state.quadrant_colors[0][0], app_state.quadrant_colors[0][1], app_state.quadrant_colors[0][2], app_state.quadrant_colors[0][3]);
         shader.set_float("u_mix_factor", app_state.mix_enabled[0] ? 0.5f : 1.0f);
         glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
         // II quadrant
         glBindTexture(GL_TEXTURE_2D, quadrant_textures[1]);
-        shader.set_vec2("u_translation", -0.5f, 0.5f);
+        model = glm::mat4(1.0f);
+        model = glm::translate(model, glm::vec3(-0.5f, 0.5f, 0.0f));
+        shader.set_mat4("model", model);
         shader.set_vec4("ourColor", app_state.quadrant_colors[1][0], app_state.quadrant_colors[1][1], app_state.quadrant_colors[1][2], app_state.quadrant_colors[1][3]);
         shader.set_float("u_mix_factor", app_state.mix_enabled[1] ? 0.5f : 1.0f);
         glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
         // III quadrant
         glBindTexture(GL_TEXTURE_2D, quadrant_textures[2]);
-        shader.set_vec2("u_translation", -0.5f, -0.5f);
+        model = glm::mat4(1.0f);
+        model = glm::translate(model, glm::vec3(-0.5f, -0.5f, 0.0f));
+        shader.set_mat4("model", model);
         shader.set_vec4("ourColor", app_state.quadrant_colors[2][0], app_state.quadrant_colors[2][1], app_state.quadrant_colors[2][2], app_state.quadrant_colors[2][3]);
         shader.set_float("u_mix_factor", app_state.mix_enabled[2] ? 0.5f : 1.0f);
         glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
         // IV quadrant
         glBindTexture(GL_TEXTURE_2D, quadrant_textures[3]);
-        shader.set_vec2("u_translation", 0.5f, -0.5f);
+        model = glm::mat4(1.0f);
+        model = glm::translate(model, glm::vec3(0.5f, -0.5f, 0.0f));
+        shader.set_mat4("model", model);
         shader.set_vec4("ourColor", app_state.quadrant_colors[3][0], app_state.quadrant_colors[3][1], app_state.quadrant_colors[3][2], app_state.quadrant_colors[3][3]);
         shader.set_float("u_mix_factor", app_state.mix_enabled[3] ? 0.5f : 1.0f);
         glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
         // regular polygon
-        // reset u_use_texture and translation for regular polygon
+        // reset u_use_texture and matrix for regular polygon
         shader.set_int("u_use_texture", 0);
-        shader.set_vec2("u_translation", 0.0f, 0.0f);
+        model = glm::mat4(1.0f);
+        shader.set_mat4("model", model);
         glBindVertexArray(polygon_vao);
         shader.set_vec4("ourColor", 0.65f, 0.58f, 0.85f, 1.0f);
         glDrawElements(GL_TRIANGLES, polygon.index_count, GL_UNSIGNED_INT, nullptr);
+        // camera and projection
+        glm::mat4 view = glm::lookAt(glm::vec3(2.5f, 2.0f, 3.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+
+        int framebuffer_width;
+        int framebuffer_height;
+        glfwGetFramebufferSize(window, &framebuffer_width, &framebuffer_height);
+
+        float aspect_ratio = static_cast<float>(framebuffer_width) / static_cast<float>(framebuffer_height > 0 ? framebuffer_height : 1);
+
+        glm::mat4 projection = glm::perspective(glm::radians(45.0f), aspect_ratio, 0.1f, 100.0f);
+
+        // xy plane
+        glBindVertexArray(vao);
+        shader.set_int("u_use_texture", 0);
+        glm::mat4 plane_model = glm::mat4(1.0f);
+        plane_model = glm::scale(plane_model, glm::vec3(2.0f, 2.0f, 1.0f));
+
+        shader.set_mat4("model", plane_model);
+        shader.set_mat4("view", view);
+        shader.set_mat4("projection", projection);
+        shader.set_vec4("ourColor", 0.8f, 0.8f, 0.8f, 1.0f);
+        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, (void*)0);
+
+        // coordinate axes
+        glBindVertexArray(axis_vao);
+        shader.set_int("u_use_texture", 0);
+        glm::mat4 axis_model = glm::mat4(1.0f);
+        shader.set_mat4("model", axis_model);
+        shader.set_mat4("view", view);
+        shader.set_mat4("projection", projection);
+        glLineWidth(2.0f);
+        // x axis
+        shader.set_vec4("ourColor", 1.0f, 0.0f, 0.0f, 1.0f);
+        glDrawArrays(GL_LINES, 0, 2);
+        // y axis
+        shader.set_vec4("ourColor", 0.0f, 1.0f, 0.0f, 1.0f);
+        glDrawArrays(GL_LINES, 2, 2);
+        // z axis
+        shader.set_vec4("ourColor", 0.0f, 0.0f, 1.0f, 1.0f);
+        glDrawArrays(GL_LINES, 4, 2);
+        glBindVertexArray(0);
+
         glfwSwapBuffers(window);
     }
 
@@ -275,6 +358,8 @@ int main() {
     glDeleteVertexArrays(1, &polygon_vao);
     glDeleteBuffers(1, &polygon_vbo);
     glDeleteBuffers(1, &polygon_ebo);
+    glDeleteVertexArrays(1, &axis_vao);
+    glDeleteBuffers(1, &axis_vbo);
     glfwDestroyWindow(window);
     glfwTerminate();
     return 0;

@@ -1,9 +1,10 @@
 #pragma once
 
-#include <string>
 #include <filesystem>
+#include <glm/glm.hpp>
+#include <string>
 
-namespace rg{
+namespace rg {
 class Shader {
 public:
     unsigned int id = 0;
@@ -17,6 +18,7 @@ public:
     void set_float(const std::string &name, float value) const;
     void check_for_changes();
     void destroy();
+    void set_mat4(const std::string &name, const glm::mat4 &matrix) const;
 
 private:
     std::string vertex_path;
@@ -28,4 +30,4 @@ private:
     bool reload();
     unsigned int compile_shader(unsigned int type, const char *source);
 };
-} // namespace rg
+}// namespace rg

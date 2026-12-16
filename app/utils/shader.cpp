@@ -1,12 +1,15 @@
 #include "utils/shader.hpp"
 
-#include <glad/glad.h>
 #include <fstream>
+#include <glad/glad.h>
+#include <glm/gtc/type_ptr.hpp>
 #include <iostream>
 #include <sstream>
 
-namespace rg{
-Shader::Shader(const char *vertex_path, const char *fragment_path) : vertex_path(vertex_path), fragment_path(fragment_path) {
+namespace rg {
+Shader::Shader(const char *vertex_path, const char *fragment_path)
+    : vertex_path(vertex_path)
+    , fragment_path(fragment_path) {
     reload();
 
     std::error_code error;
@@ -68,7 +71,8 @@ bool Shader::reload() {
         char info_log[512];
 
         glGetProgramInfoLog(new_program, 512, nullptr, info_log);
-        std::cerr << "Shader program linking failed: \n" << info_log << '\n';
+        std::cerr << "Shader program linking failed: \n"
+                  << info_log << '\n';
         glDeleteProgram(new_program);
         return false;
     }
@@ -98,7 +102,7 @@ void Shader::check_for_changes() {
     if (current_vertex_time != vertex_modified || current_fragment_time != fragment_modified) {
         vertex_modified = current_vertex_time;
         fragment_modified = current_fragment_time;
-        
+
         reload();
     }
 }
@@ -110,10 +114,11 @@ unsigned int Shader::compile_shader(unsigned int type, const char *source) {
 
     int success;
     glGetShaderiv(shader, GL_COMPILE_STATUS, &success);
-    if(!success) {
+    if (!success) {
         char info_log[512];
         glGetShaderInfoLog(shader, 512, nullptr, info_log);
-        std::cerr << "Shader compilation failed:\n" << info_log << '\n';
+        std::cerr << "Shader compilation failed:\n"
+                  << info_log << '\n';
         glDeleteShader(shader);
         return 0;
     }
@@ -128,7 +133,7 @@ void Shader::set_vec2(const std::string &name, float x, float y) const {
     glUniform2f(glGetUniformLocation(id, name.c_str()), x, y);
 }
 
-void Shader::set_vec4(const std::string& name, float x, float y, float z, float w) const {
+void Shader::set_vec4(const std::string &name, float x, float y, float z, float w) const {
     glUniform4f(glGetUniformLocation(id, name.c_str()), x, y, z, w);
 }
 
@@ -144,4 +149,8 @@ void Shader::destroy() {
     glDeleteProgram(id);
     id = 0;
 }
-} // namespace rg
+
+void Shader::set_mat4(const std::string &name, const glm::mat4 &matrix) const {
+    glUniformMatrix4fv(glGetUniformLocation(id, name.c_str()), 1, GL_FALSE, glm::value_ptr(matrix));
+}
+}// namespace rg
