@@ -123,6 +123,13 @@ int main() {
         }
     }
 
+    // Load floor texture
+    unsigned int floor_texture = load_texture("resources/textures/floor.jpeg");
+    if (floor_texture == 0) {
+        std::cerr << "Failed to laod floor texture\n";
+        return EXIT_FAILURE;
+    }
+
     // Configure vertices and attributes for the unit square
     float vertices[] = {
         // Poisitions       // Texture
@@ -255,6 +262,10 @@ int main() {
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
             }
+            // update floor texture filtering
+            glBindTexture(GL_TEXTURE_2D, floor_texture);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
             app_state.filtering_changed = false;
         }
         update(window);
@@ -328,6 +339,21 @@ int main() {
         shader.set_vec4("ourColor", 0.8f, 0.8f, 0.8f, 1.0f);
         glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, (void*)0);
 
+        // textured floor
+        glBindVertexArray(vao);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, floor_texture);
+        shader.set_int("u_texture", 0);
+        shader.set_int("u_use_texture", 1);
+        shader.set_float("u_mix_factor", 1.0f);
+        glm::mat4 floor_model = glm::mat4(1.0f);
+        floor_model = glm::rotate(floor_model, glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
+        floor_model = glm::scale(floor_model, glm::vec3(4.0f, 4.0f, 1.0f));
+        shader.set_mat4("model", floor_model);
+        shader.set_mat4("view", view);
+        shader.set_mat4("projection", projection);
+        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, (void*)0);
+
         // coordinate axes
         glBindVertexArray(axis_vao);
         shader.set_int("u_use_texture", 0);
@@ -354,6 +380,7 @@ int main() {
     glDeleteBuffers(1, &vbo);
     glDeleteBuffers(1, &ebo);
     glDeleteTextures(4, quadrant_textures);
+    glDeleteTextures(1, &floor_texture);
     shader.destroy();
     glDeleteVertexArrays(1, &polygon_vao);
     glDeleteBuffers(1, &polygon_vbo);
