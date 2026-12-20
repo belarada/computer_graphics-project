@@ -35,6 +35,10 @@ struct AppState {
     float last_y = SCR_HEIGHT / 2.0f;
 
     bool first_mouse = true;
+
+    // Camera ground lock
+    bool ground_mode = false;
+    float camera_height = 1.0f;
 };
 
 // Function declarations
@@ -456,6 +460,21 @@ void key_callback(GLFWwindow *window, int key, int scancode, int action, int mod
             app_state->filtering_changed = true;
         }
     }
+
+    // G - toggle camera ground lock
+    if (key == GLFW_KEY_G) {
+        AppState *app_state = static_cast<AppState *>(glfwGetWindowUserPointer(window));
+
+        if (app_state != nullptr) {
+            app_state->ground_mode = !app_state->ground_mode;
+
+            if (app_state->ground_mode) {
+                app_state->camera_position.y = app_state->camera_height;
+            }
+
+            std::cout << "Camera mode: " << (app_state->ground_mode ? "ground" : "free") << "\n";
+        }
+    }
 }
 
 // Framebuffer callback
@@ -469,36 +488,47 @@ void process_input(GLFWwindow *window, AppState &app_state, float delta_time) {
 
     float velocity = camera_speed * delta_time;
 
-    glm::vec3 camera_right = glm::normalize(glm::cross(app_state.camera_front, app_state.camera_up));
+    glm::vec3 front = app_state.camera_front;
+
+    // Restrict movement to the ground plane
+    if (app_state.ground_mode) {
+        front.y = 0.0f;
+        front = glm::normalize(front);
+    }
+
+    glm::vec3 right = glm::normalize(glm::cross(front, app_state.camera_up));
 
     // Forward
     if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) {
-        app_state.camera_position += velocity * app_state.camera_front;
+        app_state.camera_position += velocity * front;
     }
 
     // Backward
     if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) {
-        app_state.camera_position -= velocity * app_state.camera_front;
+        app_state.camera_position -= velocity * front;
     }
 
     // Left
     if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) {
-        app_state.camera_position -= velocity * camera_right;
+        app_state.camera_position -= velocity * right;
     }
 
     // Right
     if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) {
-        app_state.camera_position += velocity * camera_right;
+        app_state.camera_position += velocity * right;
     }
 
-    // Up
-    if (glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS) {
-        app_state.camera_position += velocity * app_state.camera_up;
-    }
-
-    // Down
-    if (glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS) {
-        app_state.camera_position -= velocity * app_state.camera_up;
+    // Vertical movement only in free mode
+    if (!app_state.ground_mode) {
+        // Up
+        if (glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS) {
+            app_state.camera_position += velocity * app_state.camera_up;
+        }
+    
+        // Down
+        if (glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS) {
+            app_state.camera_position -= velocity * app_state.camera_up;
+        }
     }
 }
 
