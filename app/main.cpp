@@ -22,11 +22,26 @@ constexpr unsigned int SCR_HEIGHT = 600;
 struct AppState {
     bool linear_filtering = true;
     bool filtering_changed = true;
+
+    // Camera
+    glm::vec3 camera_position = glm::vec3(0.0f, 1.5f, 4.0f);
+    glm::vec3 camera_front = glm::vec3(0.0f, 0.0f, -1.0f);
+    glm::vec3 camera_up = glm::vec3(0.0f, 1.0f, 0.0f);
+
+    float yaw = -90.0f;
+    float pitch = 0.0f;
+
+    float last_x = SCR_WIDTH / 2.0f;
+    float last_y = SCR_HEIGHT / 2.0f;
+
+    bool first_mouse = true;
 };
 
 // Function declarations
 void framebuffer_size_callback(GLFWwindow *window, int width, int height);
 void key_callback(GLFWwindow *window, int key, int scancode, int action, int mods);
+void process_input(GLFWwindow *window, AppState &app_state, float delta_time);
+void mouse_callback(GLFWwindow *window, double x_pos, double y_pos);
 
 } // namespace rg
 
@@ -62,6 +77,8 @@ int main() {
 
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
     glfwSetKeyCallback(window, key_callback);
+    glfwSetCursorPosCallback(window, mouse_callback);
+    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
     // Initialize GLAD
     if (!gladLoadGLLoader((GLADloadproc) glfwGetProcAddress)) {
@@ -269,8 +286,15 @@ int main() {
     const float cube_angles[4] = {0.0f, 25.0f, 45.0f, 65.0f};
 
     // Render loop
+    float last_frame = 0.0f;
     while (!glfwWindowShouldClose(window)) {
+        float current_frame = static_cast<float>(glfwGetTime());
+        float delta_time = current_frame - last_frame;
+        last_frame = current_frame;
+
         glfwPollEvents();
+
+        process_input(window, app_state, delta_time);
 
         // Shader reloading
         shader.check_for_changes();
@@ -299,7 +323,7 @@ int main() {
         shader.set_int("u_texture", 0);
 
         // View matrix
-        glm::mat4 view = glm::lookAt(glm::vec3(2.5f, 2.0f, 3.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+        glm::mat4 view = glm::lookAt(app_state.camera_position, app_state.camera_position + app_state.camera_front, app_state.camera_up);
 
         // Projection matrix
         int framebuffer_width;
@@ -437,6 +461,90 @@ void key_callback(GLFWwindow *window, int key, int scancode, int action, int mod
 // Framebuffer callback
 void framebuffer_size_callback(GLFWwindow *window, int width, int height) {
     glViewport(0, 0, width, height);
+}
+
+// Input callback
+void process_input(GLFWwindow *window, AppState &app_state, float delta_time) {
+    const float camera_speed = 2.5f;
+
+    float velocity = camera_speed * delta_time;
+
+    glm::vec3 camera_right = glm::normalize(glm::cross(app_state.camera_front, app_state.camera_up));
+
+    // Forward
+    if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) {
+        app_state.camera_position += velocity * app_state.camera_front;
+    }
+
+    // Backward
+    if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) {
+        app_state.camera_position -= velocity * app_state.camera_front;
+    }
+
+    // Left
+    if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) {
+        app_state.camera_position -= velocity * camera_right;
+    }
+
+    // Right
+    if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) {
+        app_state.camera_position += velocity * camera_right;
+    }
+
+    // Up
+    if (glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS) {
+        app_state.camera_position += velocity * app_state.camera_up;
+    }
+
+    // Down
+    if (glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS) {
+        app_state.camera_position -= velocity * app_state.camera_up;
+    }
+}
+
+// Cursor callback
+void mouse_callback(GLFWwindow *window, double x_pos, double y_pos) {
+    AppState *app_state = static_cast<AppState *>(glfwGetWindowUserPointer(window));
+
+    if (app_state == nullptr) {
+        return ;
+    }
+
+    if (app_state->first_mouse) {
+        app_state->last_x = static_cast<float>(x_pos);
+        app_state->last_y = static_cast<float>(y_pos);
+        app_state->first_mouse = false;
+    }
+
+    float x_offset = static_cast<float>(x_pos) - app_state->last_x;
+    float y_offset = app_state->last_y - static_cast<float>(y_pos);
+
+    app_state->last_x = static_cast<float>(x_pos);
+    app_state->last_y = static_cast<float>(y_pos);
+
+    const float sensitivity = 0.1f;
+
+    x_offset *= sensitivity;
+    y_offset *= sensitivity;
+
+    app_state->yaw += x_offset;
+    app_state->pitch += y_offset;
+
+    if (app_state->pitch > 89.0f) {
+        app_state->pitch = 89.0f;
+    }
+
+    if (app_state->pitch < -89.0f) {
+        app_state->pitch = -89.0f;
+    }
+
+    glm::vec3 direction;
+
+    direction.x = cos(glm::radians(app_state->yaw)) * cos(glm::radians(app_state->pitch));
+    direction.y = sin(glm::radians(app_state->pitch));
+    direction.z = sin(glm::radians(app_state->yaw)) * cos(glm::radians(app_state->pitch));
+
+    app_state->camera_front = glm::normalize(direction);
 }
 
 } // namespace rg
