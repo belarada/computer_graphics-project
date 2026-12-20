@@ -4,6 +4,8 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <algorithm>
+#include <cmath>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -17,6 +19,20 @@ namespace rg {
 // Window settings
 constexpr unsigned int SCR_WIDTH = 800;
 constexpr unsigned int SCR_HEIGHT = 600;
+
+// Cube settings
+constexpr int CUBE_COUNT = 4;
+constexpr float CAMERA_RADIUS = 0.15f;
+
+const glm::vec3 cube_positions[CUBE_COUNT] = {
+    glm::vec3(-1.0f, 0.0f, -1.0f),
+    glm::vec3(1.0f, 0.0f, -1.0f),
+    glm::vec3(-1.0f, 0.0f, 1.0f),
+    glm::vec3(1.0f, 0.0f, 1.0f)
+};
+
+const float cube_sizes[CUBE_COUNT] = {0.55f, 0.75f, 0.45f, 0.65f};
+const float cube_angles[CUBE_COUNT] = {0.0f, 25.0f, 45.0f, 65.0f};
 
 // Application state
 struct AppState {
@@ -46,6 +62,8 @@ void framebuffer_size_callback(GLFWwindow *window, int width, int height);
 void key_callback(GLFWwindow *window, int key, int scancode, int action, int mods);
 void process_input(GLFWwindow *window, AppState &app_state, float delta_time);
 void mouse_callback(GLFWwindow *window, double x_pos, double y_pos);
+bool collides_with_cube(const glm::vec3 &camera_position, const glm::vec3 &cube_position, float cube_size, float cube_angle);
+bool collides_with_any_cube(const glm::vec3 &camera_position);
 
 } // namespace rg
 
@@ -284,11 +302,6 @@ int main() {
     AppState app_state;
     glfwSetWindowUserPointer(window, &app_state);
 
-    // Cube transformations
-    const glm::vec3 cube_positions[4] = {glm::vec3(-1.0f, 0.0f, -1.0f), glm::vec3(1.0f, 0.0f, -1.0f), glm::vec3(-1.0f, 0.0f, 1.0f), glm::vec3(1.0f, 0.0f, 1.0f)};
-    const float cube_sizes[4] = {0.55f, 0.75f, 0.45f, 0.65f};
-    const float cube_angles[4] = {0.0f, 25.0f, 45.0f, 65.0f};
-
     // Render loop
     float last_frame = 0.0f;
     while (!glfwWindowShouldClose(window)) {
@@ -369,7 +382,7 @@ int main() {
         shader.set_int("u_texture", 0);
         shader.set_int("u_use_texture", 1);
 
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < CUBE_COUNT; i++) {
             glm::mat4 model = glm::mat4(1.0f);
 
             // Translation
@@ -485,7 +498,6 @@ void framebuffer_size_callback(GLFWwindow *window, int width, int height) {
 // Input callback
 void process_input(GLFWwindow *window, AppState &app_state, float delta_time) {
     const float camera_speed = 2.5f;
-
     float velocity = camera_speed * delta_time;
 
     glm::vec3 front = app_state.camera_front;
@@ -498,37 +510,65 @@ void process_input(GLFWwindow *window, AppState &app_state, float delta_time) {
 
     glm::vec3 right = glm::normalize(glm::cross(front, app_state.camera_up));
 
+    // Calculate desired movement
+    glm::vec3 movement(0.0f);
+
     // Forward
     if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) {
-        app_state.camera_position += velocity * front;
+        movement += front;
     }
 
     // Backward
     if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) {
-        app_state.camera_position -= velocity * front;
+        movement -= front;
     }
 
     // Left
     if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) {
-        app_state.camera_position -= velocity * right;
+        movement -= right;
     }
 
     // Right
     if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) {
-        app_state.camera_position += velocity * right;
+        movement += right;
     }
 
     // Vertical movement only in free mode
     if (!app_state.ground_mode) {
         // Up
         if (glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS) {
-            app_state.camera_position += velocity * app_state.camera_up;
+            movement += app_state.camera_up;
         }
     
         // Down
         if (glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS) {
-            app_state.camera_position -= velocity * app_state.camera_up;
+            movement -= app_state.camera_up;
         }
+    }
+
+    // Normalize
+    if (glm::length(movement) > 0.0f) {
+        movement = glm::normalize(movement) * velocity;
+    }
+
+    // No collision detection in free mode
+    if (!app_state.ground_mode) {
+        app_state.camera_position += movement;
+        return ;
+    }
+    // Check collision in ground mode
+    glm::vec3 new_position = app_state.camera_position;
+    new_position.x += movement.x;
+
+    if (!collides_with_any_cube(new_position)) {
+        app_state.camera_position.x = new_position.x;
+    }
+
+    new_position = app_state.camera_position;
+    new_position.z += movement.z;
+
+    if (!collides_with_any_cube(new_position)) {
+        app_state.camera_position.z = new_position.z;
     }
 }
 
@@ -575,6 +615,44 @@ void mouse_callback(GLFWwindow *window, double x_pos, double y_pos) {
     direction.z = sin(glm::radians(app_state->yaw)) * cos(glm::radians(app_state->pitch));
 
     app_state->camera_front = glm::normalize(direction);
+}
+
+bool collides_with_cube(const glm::vec3 &camera_position, const glm::vec3 &cube_position, float cube_size, float cube_angle) {
+    // Camera position relative to the cube center
+    float dx = camera_position.x - cube_position.x;
+    float dz = camera_position.z - cube_position.z;
+
+    // Transform into the cube's local coordinate system
+    float angle = glm::radians(cube_angle);
+
+    float c = std::cos(angle);
+    float s = std::sin(angle);
+
+    float local_x = c * dx - s * dz;
+    float local_z = s * dx + c * dz;
+
+    // Cube bounds in local coordinates
+    float half_size = cube_size / 2.0f;
+    // Closest point on the square to the camera
+    float closest_x = std::clamp(local_x, -half_size, half_size);
+    float closest_z = std::clamp(local_z, -half_size, half_size);
+    // Distance from camera to closest point
+    float distance_x = local_x - closest_x;
+    float distance_z = local_z - closest_z;
+
+    float distance_squared = distance_x * distance_x + distance_z * distance_z;
+    
+    return distance_squared < CAMERA_RADIUS * CAMERA_RADIUS;
+}
+
+bool collides_with_any_cube(const glm::vec3 &camera_position) {
+    for (int i = 0; i < CUBE_COUNT; i++) {
+        if (collides_with_cube(camera_position, cube_positions[i], cube_sizes[i], cube_angles[i])) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 } // namespace rg
