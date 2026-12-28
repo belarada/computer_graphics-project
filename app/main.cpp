@@ -6,6 +6,7 @@
 #include <iostream>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -55,6 +56,9 @@ struct AppState {
     // Camera ground lock
     bool ground_mode = false;
     float camera_height = 1.0f;
+
+    // Red cubes
+    bool cube_is_red[CUBE_COUNT] = {false};
 };
 
 // Function declarations
@@ -64,6 +68,9 @@ void process_input(GLFWwindow *window, AppState &app_state, float delta_time);
 void mouse_callback(GLFWwindow *window, double x_pos, double y_pos);
 bool collides_with_cube(const glm::vec3 &camera_position, const glm::vec3 &cube_position, float cube_size, float cube_angle);
 bool collides_with_any_cube(const glm::vec3 &camera_position);
+glm::mat4 get_cube_model(int index);
+bool ray_intersects_cube(const glm::vec3 &ray_origin, const glm::vec3 &ray_direction, const glm::mat4 &model, float &distance);
+void mouse_button_callback(GLFWwindow *window, int button, int action, int mods);
 
 } // namespace rg
 
@@ -100,6 +107,7 @@ int main() {
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
     glfwSetKeyCallback(window, key_callback);
     glfwSetCursorPosCallback(window, mouse_callback);
+    glfwSetMouseButtonCallback(window, mouse_button_callback);
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
     // Initialize GLAD
@@ -380,20 +388,17 @@ int main() {
         glBindTexture(GL_TEXTURE_2D, cube_texture);
 
         shader.set_int("u_texture", 0);
-        shader.set_int("u_use_texture", 1);
 
         for (int i = 0; i < CUBE_COUNT; i++) {
-            glm::mat4 model = glm::mat4(1.0f);
-
-            // Translation
-            model = glm::translate(model, glm::vec3(cube_positions[i].x, cube_sizes[i] / 2.0f, cube_positions[i].z));
-            // Rotation
-            model = glm::rotate(model, glm::radians(cube_angles[i]), glm::vec3(0.0f, 1.0f, 0.0f));
-            // Scaling
-            model = glm::scale(model, glm::vec3(cube_sizes[i]));
-
+            glm::mat4 model = get_cube_model(i);
             shader.set_mat4("model", model);
-
+            
+            if (app_state.cube_is_red[i]) {
+                shader.set_int("u_use_texture", 0);
+                shader.set_vec4("ourColor", 1.0f, 0.0f, 0.0f, 1.0f);
+            } else {
+                shader.set_int("u_use_texture", 1);
+            }
             glDrawArrays(GL_TRIANGLES, 0, 36);
         }
 
@@ -653,6 +658,91 @@ bool collides_with_any_cube(const glm::vec3 &camera_position) {
     }
 
     return false;
+}
+
+void mouse_button_callback(GLFWwindow *window, int button, int action, int mods) {
+    if (button != GLFW_MOUSE_BUTTON_LEFT || action != GLFW_PRESS) {
+        return;
+    }
+
+    AppState *app_state = static_cast<AppState *>(glfwGetWindowUserPointer(window));
+
+    if (app_state == nullptr) {
+        return;
+    }
+    // Ray starts at camera position and follows its viewing direction
+    glm::vec3 ray_origin = app_state->camera_position;
+    glm::vec3 ray_direction = glm::normalize(app_state->camera_front);
+
+    int selected_cube = -1;
+    float closest_distance = std::numeric_limits<float>::infinity();
+
+    // Find the closest intersected cube
+    for (int i = 0; i < CUBE_COUNT; i++) {
+        float distance;
+        if (ray_intersects_cube(ray_origin, ray_direction, get_cube_model(i), distance)) {
+            if (distance < closest_distance) {
+                closest_distance = distance;
+                selected_cube = i;
+            }
+        }
+    }
+
+    // Toggle selected cube's color
+    if (selected_cube != -1) {
+        app_state->cube_is_red[selected_cube] = !app_state->cube_is_red[selected_cube];
+    }
+}
+
+glm::mat4 get_cube_model(int index) {
+    glm::mat4 model = glm::mat4(1.0f);
+
+    // Translation
+    model = glm::translate(model, glm::vec3(cube_positions[index].x, cube_sizes[index] / 2.0f, cube_positions[index].z));
+    // Rotation
+    model = glm::rotate(model, glm::radians(cube_angles[index]), glm::vec3(0.0f, 1.0f, 0.0f));
+    // Scaling
+    model = glm::scale(model, glm::vec3(cube_sizes[index]));
+
+    return model;
+}
+
+bool ray_intersects_cube(const glm::vec3 &ray_origin, const glm::vec3 &ray_direction, const glm::mat4 &model, float &distance) {
+    // Transform ray into cube's local coordinates
+    glm::mat4 inverse_model = glm::inverse(model);
+    glm::vec3 origin = glm::vec3(inverse_model * glm::vec4(ray_origin, 1.0f));
+    glm::vec3 direction = glm::vec3(inverse_model * glm::vec4(ray_direction, 0.0f));
+
+    float t_min = 0.0f;
+    float t_max = std::numeric_limits<float>::infinity();
+
+    // Check intersection with all three pairs of planes
+    for (int axis = 0; axis < 3; axis++) {
+        if (std::abs(direction[axis]) < 1e-6f) {
+            if (origin[axis] < -0.5f || origin[axis] > 0.5f) {
+                return false;
+            }
+
+            continue;
+        }
+
+        float t1 = (-0.5f - origin[axis]) / direction[axis];
+        float t2 = (0.5f - origin[axis]) / direction[axis];
+
+        if (t1 > t2) {
+            std::swap(t1, t2);
+        }
+
+        t_min = std::max(t_min, t1);
+        t_max = std::min(t_max, t2);
+
+        if (t_min > t_max) {
+            return false;
+        }
+    }
+
+    distance = t_min;
+    return true;
 }
 
 } // namespace rg
