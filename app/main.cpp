@@ -4,12 +4,16 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <algorithm>
+#include <cmath>
+#include <limits>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "utils/shader.hpp"
 #include "utils/texture.hpp"
+#include "utils/camera.hpp"
 // @formatter:on
 
 namespace rg {
@@ -18,15 +22,41 @@ namespace rg {
 constexpr unsigned int SCR_WIDTH = 800;
 constexpr unsigned int SCR_HEIGHT = 600;
 
+// Cube settings
+constexpr int CUBE_COUNT = 4;
+constexpr float CAMERA_RADIUS = 0.15f;
+
+const glm::vec3 cube_positions[CUBE_COUNT] = {
+    glm::vec3(-1.0f, 0.0f, -1.0f),
+    glm::vec3(1.0f, 0.0f, -1.0f),
+    glm::vec3(-1.0f, 0.0f, 1.0f),
+    glm::vec3(1.0f, 0.0f, 1.0f)
+};
+
+const float cube_sizes[CUBE_COUNT] = {0.55f, 0.75f, 0.45f, 0.65f};
+const float cube_angles[CUBE_COUNT] = {0.0f, 25.0f, 45.0f, 65.0f};
+
 // Application state
 struct AppState {
     bool linear_filtering = true;
     bool filtering_changed = true;
+
+    Camera camera;
+
+    // Red cubes
+    bool cube_is_red[CUBE_COUNT] = {false};
 };
 
 // Function declarations
 void framebuffer_size_callback(GLFWwindow *window, int width, int height);
 void key_callback(GLFWwindow *window, int key, int scancode, int action, int mods);
+void process_input(GLFWwindow *window, AppState &app_state, float delta_time);
+void mouse_callback(GLFWwindow *window, double x_pos, double y_pos);
+bool collides_with_cube(const glm::vec3 &camera_position, const glm::vec3 &cube_position, float cube_size, float cube_angle);
+bool collides_with_any_cube(const glm::vec3 &camera_position);
+glm::mat4 get_cube_model(int index);
+bool ray_intersects_cube(const glm::vec3 &ray_origin, const glm::vec3 &ray_direction, const glm::mat4 &model, float &distance);
+void mouse_button_callback(GLFWwindow *window, int button, int action, int mods);
 
 } // namespace rg
 
@@ -62,6 +92,9 @@ int main() {
 
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
     glfwSetKeyCallback(window, key_callback);
+    glfwSetCursorPosCallback(window, mouse_callback);
+    glfwSetMouseButtonCallback(window, mouse_button_callback);
+    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
     // Initialize GLAD
     if (!gladLoadGLLoader((GLADloadproc) glfwGetProcAddress)) {
@@ -178,19 +211,15 @@ int main() {
         -0.5f,  0.5f, -0.5f, 0.0f, 1.0f
     };
 
-    // Coordinate axes
-    float axis_vertices[] = {
-        // X axis
-        -1.0f,  0.0f,  0.0f,
-         1.0f,  0.0f,  0.0f,
+    // Crosshair geometry
+    float crosshair_vertices[] = {
+        // Horizontal line
+        -1.0f, 0.0f, 0.0f,
+        1.0f, 0.0f, 0.0f,
 
-        // Y axis
-         0.0f, -1.0f,  0.0f,
-         0.0f,  1.0f,  0.0f,
-
-        // Z axis
-         0.0f,  0.0f, -1.0f,
-         0.0f,  0.0f,  1.0f
+        // Vertical line
+        0.0f, -1.0f, 0.0f,
+        0.0f, 1.0f, 0.0f
     };
 
     // Floor VAO, VBO and EBO
@@ -220,17 +249,17 @@ int main() {
 
     glBindVertexArray(0);
 
-    // Coordinate axes VAO and VBO
-    unsigned int axis_vao;
-    unsigned int axis_vbo;
+    // Crosshair VAO and VBO
+    unsigned int crosshair_vao;
+    unsigned int crosshair_vbo;
 
-    glGenVertexArrays(1, &axis_vao);
-    glGenBuffers(1, &axis_vbo);
+    glGenVertexArrays(1, &crosshair_vao);
+    glGenBuffers(1, &crosshair_vbo);
 
-    glBindVertexArray(axis_vao);
+    glBindVertexArray(crosshair_vao);
 
-    glBindBuffer(GL_ARRAY_BUFFER, axis_vbo);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(axis_vertices), axis_vertices, GL_STATIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, crosshair_vbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(crosshair_vertices), crosshair_vertices, GL_STATIC_DRAW);
 
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), nullptr);
     glEnableVertexAttribArray(0);
@@ -263,14 +292,16 @@ int main() {
     AppState app_state;
     glfwSetWindowUserPointer(window, &app_state);
 
-    // Cube transformations
-    const glm::vec3 cube_positions[4] = {glm::vec3(-1.0f, 0.0f, -1.0f), glm::vec3(1.0f, 0.0f, -1.0f), glm::vec3(-1.0f, 0.0f, 1.0f), glm::vec3(1.0f, 0.0f, 1.0f)};
-    const float cube_sizes[4] = {0.55f, 0.75f, 0.45f, 0.65f};
-    const float cube_angles[4] = {0.0f, 25.0f, 45.0f, 65.0f};
-
     // Render loop
+    float last_frame = 0.0f;
     while (!glfwWindowShouldClose(window)) {
+        float current_frame = static_cast<float>(glfwGetTime());
+        float delta_time = current_frame - last_frame;
+        last_frame = current_frame;
+
         glfwPollEvents();
+
+        process_input(window, app_state, delta_time);
 
         // Shader reloading
         shader.check_for_changes();
@@ -299,7 +330,7 @@ int main() {
         shader.set_int("u_texture", 0);
 
         // View matrix
-        glm::mat4 view = glm::lookAt(glm::vec3(2.5f, 2.0f, 3.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+        glm::mat4 view = app_state.camera.get_view_matrix();
 
         // Projection matrix
         int framebuffer_width;
@@ -339,48 +370,46 @@ int main() {
         glBindTexture(GL_TEXTURE_2D, cube_texture);
 
         shader.set_int("u_texture", 0);
-        shader.set_int("u_use_texture", 1);
 
-        for (int i = 0; i < 4; i++) {
-            glm::mat4 model = glm::mat4(1.0f);
-
-            // Translation
-            model = glm::translate(model, glm::vec3(cube_positions[i].x, cube_sizes[i] / 2.0f, cube_positions[i].z));
-            // Rotation
-            model = glm::rotate(model, glm::radians(cube_angles[i]), glm::vec3(0.0f, 1.0f, 0.0f));
-            // Scaling
-            model = glm::scale(model, glm::vec3(cube_sizes[i]));
-
+        for (int i = 0; i < CUBE_COUNT; i++) {
+            glm::mat4 model = get_cube_model(i);
             shader.set_mat4("model", model);
-
+            
+            if (app_state.cube_is_red[i]) {
+                shader.set_int("u_use_texture", 0);
+                shader.set_vec4("ourColor", 1.0f, 0.0f, 0.0f, 1.0f);
+            } else {
+                shader.set_int("u_use_texture", 1);
+            }
             glDrawArrays(GL_TRIANGLES, 0, 36);
         }
 
-        // Coordinate axes
-        glDisable(GL_DEPTH_TEST);
+        // Crosshair
+        if (framebuffer_width > 0 && framebuffer_height > 0) {
+            glDisable(GL_DEPTH_TEST);
 
-        glBindVertexArray(axis_vao);
+            glBindVertexArray(crosshair_vao);
 
-        shader.set_int("u_use_texture", 0);
-        shader.set_mat4("model", glm::mat4(1.0f));
+            shader.set_int("u_use_texture", 0);
+            shader.set_vec4("ourColor", 1.0f, 1.0f, 1.0f, 1.0f);
 
-        glLineWidth(2.0f);
+            // Draw directly in NDC
+            glm::mat4 identity(1.0f);
 
-        // X axis
-        shader.set_vec4("ourColor", 1.0f, 0.0f, 0.0f, 1.0f);
-        glDrawArrays(GL_LINES, 0, 2);
+            shader.set_mat4("view", identity);
+            shader.set_mat4("projection", identity);
 
-        // Y axis
-        shader.set_vec4("ourColor", 0.0f, 1.0f, 0.0f, 1.0f);
-        glDrawArrays(GL_LINES, 2, 2);
+            glm::mat4 crosshair_model(1.0f);
+            crosshair_model = glm::scale(crosshair_model, glm::vec3(12.0f / framebuffer_width, 12.0f / framebuffer_height, 1.0f));
+            shader.set_mat4("model", crosshair_model);
 
-        // Z axis
-        shader.set_vec4("ourColor", 0.0f, 0.0f, 1.0f, 1.0f);
-        glDrawArrays(GL_LINES, 4, 2);
+            glLineWidth(2.0f);
+            glDrawArrays(GL_LINES, 0, 4);
 
-        glEnable(GL_DEPTH_TEST);
+            glBindVertexArray(0);
 
-        glBindVertexArray(0);
+            glEnable(GL_DEPTH_TEST);
+        }
 
         glfwSwapBuffers(window);
     }
@@ -390,8 +419,8 @@ int main() {
     glDeleteBuffers(1, &vbo);
     glDeleteBuffers(1, &ebo);
 
-    glDeleteVertexArrays(1, &axis_vao);
-    glDeleteBuffers(1, &axis_vbo);
+    glDeleteVertexArrays(1, &crosshair_vao);
+    glDeleteBuffers(1, &crosshair_vbo);
 
     glDeleteTextures(1, &floor_texture);
 
@@ -432,11 +461,229 @@ void key_callback(GLFWwindow *window, int key, int scancode, int action, int mod
             app_state->filtering_changed = true;
         }
     }
+
+    // G - toggle camera ground lock
+    if (key == GLFW_KEY_G) {
+        AppState *app_state = static_cast<AppState *>(glfwGetWindowUserPointer(window));
+
+        if (app_state != nullptr) {
+            app_state->camera.toggle_ground_mode();
+
+            std::cout << "Camera mode: " << (app_state->camera.ground_mode ? "ground" : "free") << '\n';
+        }
+    }
 }
 
 // Framebuffer callback
 void framebuffer_size_callback(GLFWwindow *window, int width, int height) {
     glViewport(0, 0, width, height);
+}
+
+// Input callback
+void process_input(GLFWwindow *window, AppState &app_state, float delta_time) {
+    const float camera_speed = 2.5f;
+    float velocity = camera_speed * delta_time;
+
+    Camera &camera = app_state.camera;
+
+    glm::vec3 front = camera.get_movement_front();
+    glm::vec3 right = camera.get_movement_right();
+
+    // Calculate desired movement
+    glm::vec3 movement(0.0f);
+
+    // Forward
+    if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) {
+        movement += front;
+    }
+
+    // Backward
+    if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) {
+        movement -= front;
+    }
+
+    // Left
+    if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) {
+        movement -= right;
+    }
+
+    // Right
+    if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) {
+        movement += right;
+    }
+
+    // Vertical movement only in free mode
+    if (!camera.ground_mode) {
+        // Up
+        if (glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS) {
+            movement += camera.up;
+        }
+
+        // Down
+        if (glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS) {
+            movement -= camera.up;
+        }
+    }
+
+    // Normalize 
+    if (glm::length(movement) > 0.0f) {
+        movement = glm::normalize(movement) * velocity;
+    }
+
+    // No collision detection in free mode
+    if (!camera.ground_mode) {
+        camera.position += movement;
+        return;
+    }
+
+    // Check collissions in ground mode
+    glm::vec3 new_position = camera.position;
+    new_position.x = movement.x;
+
+    if (!collides_with_any_cube(new_position)) {
+        camera.position.x = new_position.x;
+    }
+
+    new_position = camera.position;
+    new_position.z += movement.z;
+
+    if (!collides_with_any_cube(new_position)) {
+        camera.position.z = new_position.z;
+    }
+}
+
+// Cursor callback
+void mouse_callback(GLFWwindow *window, double x_pos, double y_pos) {
+    AppState *app_state = static_cast<AppState *>(glfwGetWindowUserPointer(window));
+
+    if (app_state == nullptr) {
+        return ;
+    }
+
+    app_state->camera.process_mouse_movement(x_pos, y_pos);
+}
+
+bool collides_with_cube(const glm::vec3 &camera_position, const glm::vec3 &cube_position, float cube_size, float cube_angle) {
+    // Camera position relative to the cube center
+    float dx = camera_position.x - cube_position.x;
+    float dz = camera_position.z - cube_position.z;
+
+    // Transform into the cube's local coordinate system
+    float angle = glm::radians(cube_angle);
+
+    float c = std::cos(angle);
+    float s = std::sin(angle);
+
+    float local_x = c * dx - s * dz;
+    float local_z = s * dx + c * dz;
+
+    // Cube bounds in local coordinates
+    float half_size = cube_size / 2.0f;
+    // Closest point on the square to the camera
+    float closest_x = std::clamp(local_x, -half_size, half_size);
+    float closest_z = std::clamp(local_z, -half_size, half_size);
+    // Distance from camera to closest point
+    float distance_x = local_x - closest_x;
+    float distance_z = local_z - closest_z;
+
+    float distance_squared = distance_x * distance_x + distance_z * distance_z;
+    
+    return distance_squared < CAMERA_RADIUS * CAMERA_RADIUS;
+}
+
+bool collides_with_any_cube(const glm::vec3 &camera_position) {
+    for (int i = 0; i < CUBE_COUNT; i++) {
+        if (collides_with_cube(camera_position, cube_positions[i], cube_sizes[i], cube_angles[i])) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+void mouse_button_callback(GLFWwindow *window, int button, int action, int mods) {
+    if (button != GLFW_MOUSE_BUTTON_LEFT || action != GLFW_PRESS) {
+        return;
+    }
+
+    AppState *app_state = static_cast<AppState *>(glfwGetWindowUserPointer(window));
+
+    if (app_state == nullptr) {
+        return;
+    }
+    // Ray starts at camera position and follows its viewing direction
+    glm::vec3 ray_origin = app_state->camera.position;
+    glm::vec3 ray_direction = glm::normalize(app_state->camera.front);
+
+    int selected_cube = -1;
+    float closest_distance = std::numeric_limits<float>::infinity();
+
+    // Find the closest intersected cube
+    for (int i = 0; i < CUBE_COUNT; i++) {
+        float distance;
+        if (ray_intersects_cube(ray_origin, ray_direction, get_cube_model(i), distance)) {
+            if (distance < closest_distance) {
+                closest_distance = distance;
+                selected_cube = i;
+            }
+        }
+    }
+
+    // Toggle selected cube's color
+    if (selected_cube != -1) {
+        app_state->cube_is_red[selected_cube] = !app_state->cube_is_red[selected_cube];
+    }
+}
+
+glm::mat4 get_cube_model(int index) {
+    glm::mat4 model = glm::mat4(1.0f);
+
+    // Translation
+    model = glm::translate(model, glm::vec3(cube_positions[index].x, cube_sizes[index] / 2.0f, cube_positions[index].z));
+    // Rotation
+    model = glm::rotate(model, glm::radians(cube_angles[index]), glm::vec3(0.0f, 1.0f, 0.0f));
+    // Scaling
+    model = glm::scale(model, glm::vec3(cube_sizes[index]));
+
+    return model;
+}
+
+bool ray_intersects_cube(const glm::vec3 &ray_origin, const glm::vec3 &ray_direction, const glm::mat4 &model, float &distance) {
+    // Transform ray into cube's local coordinates
+    glm::mat4 inverse_model = glm::inverse(model);
+    glm::vec3 origin = glm::vec3(inverse_model * glm::vec4(ray_origin, 1.0f));
+    glm::vec3 direction = glm::vec3(inverse_model * glm::vec4(ray_direction, 0.0f));
+
+    float t_min = 0.0f;
+    float t_max = std::numeric_limits<float>::infinity();
+
+    // Check intersection with all three pairs of planes
+    for (int axis = 0; axis < 3; axis++) {
+        if (std::abs(direction[axis]) < 1e-6f) {
+            if (origin[axis] < -0.5f || origin[axis] > 0.5f) {
+                return false;
+            }
+
+            continue;
+        }
+
+        float t1 = (-0.5f - origin[axis]) / direction[axis];
+        float t2 = (0.5f - origin[axis]) / direction[axis];
+
+        if (t1 > t2) {
+            std::swap(t1, t2);
+        }
+
+        t_min = std::max(t_min, t1);
+        t_max = std::min(t_max, t2);
+
+        if (t_min > t_max) {
+            return false;
+        }
+    }
+
+    distance = t_min;
+    return true;
 }
 
 } // namespace rg
