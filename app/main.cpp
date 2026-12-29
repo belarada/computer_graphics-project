@@ -13,6 +13,7 @@
 
 #include "utils/shader.hpp"
 #include "utils/texture.hpp"
+#include "utils/camera.hpp"
 // @formatter:on
 
 namespace rg {
@@ -40,22 +41,7 @@ struct AppState {
     bool linear_filtering = true;
     bool filtering_changed = true;
 
-    // Camera
-    glm::vec3 camera_position = glm::vec3(0.0f, 1.5f, 4.0f);
-    glm::vec3 camera_front = glm::vec3(0.0f, 0.0f, -1.0f);
-    glm::vec3 camera_up = glm::vec3(0.0f, 1.0f, 0.0f);
-
-    float yaw = -90.0f;
-    float pitch = 0.0f;
-
-    float last_x = SCR_WIDTH / 2.0f;
-    float last_y = SCR_HEIGHT / 2.0f;
-
-    bool first_mouse = true;
-
-    // Camera ground lock
-    bool ground_mode = false;
-    float camera_height = 1.0f;
+    Camera camera;
 
     // Red cubes
     bool cube_is_red[CUBE_COUNT] = {false};
@@ -225,19 +211,15 @@ int main() {
         -0.5f,  0.5f, -0.5f, 0.0f, 1.0f
     };
 
-    // Coordinate axes
-    float axis_vertices[] = {
-        // X axis
-        -1.0f,  0.0f,  0.0f,
-         1.0f,  0.0f,  0.0f,
+    // Crosshair geometry
+    float crosshair_vertices[] = {
+        // Horizontal line
+        -1.0f, 0.0f, 0.0f,
+        1.0f, 0.0f, 0.0f,
 
-        // Y axis
-         0.0f, -1.0f,  0.0f,
-         0.0f,  1.0f,  0.0f,
-
-        // Z axis
-         0.0f,  0.0f, -1.0f,
-         0.0f,  0.0f,  1.0f
+        // Vertical line
+        0.0f, -1.0f, 0.0f,
+        0.0f, 1.0f, 0.0f
     };
 
     // Floor VAO, VBO and EBO
@@ -267,17 +249,17 @@ int main() {
 
     glBindVertexArray(0);
 
-    // Coordinate axes VAO and VBO
-    unsigned int axis_vao;
-    unsigned int axis_vbo;
+    // Crosshair VAO and VBO
+    unsigned int crosshair_vao;
+    unsigned int crosshair_vbo;
 
-    glGenVertexArrays(1, &axis_vao);
-    glGenBuffers(1, &axis_vbo);
+    glGenVertexArrays(1, &crosshair_vao);
+    glGenBuffers(1, &crosshair_vbo);
 
-    glBindVertexArray(axis_vao);
+    glBindVertexArray(crosshair_vao);
 
-    glBindBuffer(GL_ARRAY_BUFFER, axis_vbo);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(axis_vertices), axis_vertices, GL_STATIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, crosshair_vbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(crosshair_vertices), crosshair_vertices, GL_STATIC_DRAW);
 
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), nullptr);
     glEnableVertexAttribArray(0);
@@ -348,7 +330,7 @@ int main() {
         shader.set_int("u_texture", 0);
 
         // View matrix
-        glm::mat4 view = glm::lookAt(app_state.camera_position, app_state.camera_position + app_state.camera_front, app_state.camera_up);
+        glm::mat4 view = app_state.camera.get_view_matrix();
 
         // Projection matrix
         int framebuffer_width;
@@ -402,31 +384,32 @@ int main() {
             glDrawArrays(GL_TRIANGLES, 0, 36);
         }
 
-        // Coordinate axes
-        glDisable(GL_DEPTH_TEST);
+        // Crosshair
+        if (framebuffer_width > 0 && framebuffer_height > 0) {
+            glDisable(GL_DEPTH_TEST);
 
-        glBindVertexArray(axis_vao);
+            glBindVertexArray(crosshair_vao);
 
-        shader.set_int("u_use_texture", 0);
-        shader.set_mat4("model", glm::mat4(1.0f));
+            shader.set_int("u_use_texture", 0);
+            shader.set_vec4("ourColor", 1.0f, 1.0f, 1.0f, 1.0f);
 
-        glLineWidth(2.0f);
+            // Draw directly in NDC
+            glm::mat4 identity(1.0f);
 
-        // X axis
-        shader.set_vec4("ourColor", 1.0f, 0.0f, 0.0f, 1.0f);
-        glDrawArrays(GL_LINES, 0, 2);
+            shader.set_mat4("view", identity);
+            shader.set_mat4("projection", identity);
 
-        // Y axis
-        shader.set_vec4("ourColor", 0.0f, 1.0f, 0.0f, 1.0f);
-        glDrawArrays(GL_LINES, 2, 2);
+            glm::mat4 crosshair_model(1.0f);
+            crosshair_model = glm::scale(crosshair_model, glm::vec3(12.0f / framebuffer_width, 12.0f / framebuffer_height, 1.0f));
+            shader.set_mat4("model", crosshair_model);
 
-        // Z axis
-        shader.set_vec4("ourColor", 0.0f, 0.0f, 1.0f, 1.0f);
-        glDrawArrays(GL_LINES, 4, 2);
+            glLineWidth(2.0f);
+            glDrawArrays(GL_LINES, 0, 4);
 
-        glEnable(GL_DEPTH_TEST);
+            glBindVertexArray(0);
 
-        glBindVertexArray(0);
+            glEnable(GL_DEPTH_TEST);
+        }
 
         glfwSwapBuffers(window);
     }
@@ -436,8 +419,8 @@ int main() {
     glDeleteBuffers(1, &vbo);
     glDeleteBuffers(1, &ebo);
 
-    glDeleteVertexArrays(1, &axis_vao);
-    glDeleteBuffers(1, &axis_vbo);
+    glDeleteVertexArrays(1, &crosshair_vao);
+    glDeleteBuffers(1, &crosshair_vbo);
 
     glDeleteTextures(1, &floor_texture);
 
@@ -484,13 +467,9 @@ void key_callback(GLFWwindow *window, int key, int scancode, int action, int mod
         AppState *app_state = static_cast<AppState *>(glfwGetWindowUserPointer(window));
 
         if (app_state != nullptr) {
-            app_state->ground_mode = !app_state->ground_mode;
+            app_state->camera.toggle_ground_mode();
 
-            if (app_state->ground_mode) {
-                app_state->camera_position.y = app_state->camera_height;
-            }
-
-            std::cout << "Camera mode: " << (app_state->ground_mode ? "ground" : "free") << "\n";
+            std::cout << "Camera mode: " << (app_state->camera.ground_mode ? "ground" : "free") << '\n';
         }
     }
 }
@@ -505,15 +484,10 @@ void process_input(GLFWwindow *window, AppState &app_state, float delta_time) {
     const float camera_speed = 2.5f;
     float velocity = camera_speed * delta_time;
 
-    glm::vec3 front = app_state.camera_front;
+    Camera &camera = app_state.camera;
 
-    // Restrict movement to the ground plane
-    if (app_state.ground_mode) {
-        front.y = 0.0f;
-        front = glm::normalize(front);
-    }
-
-    glm::vec3 right = glm::normalize(glm::cross(front, app_state.camera_up));
+    glm::vec3 front = camera.get_movement_front();
+    glm::vec3 right = camera.get_movement_right();
 
     // Calculate desired movement
     glm::vec3 movement(0.0f);
@@ -539,41 +513,42 @@ void process_input(GLFWwindow *window, AppState &app_state, float delta_time) {
     }
 
     // Vertical movement only in free mode
-    if (!app_state.ground_mode) {
+    if (!camera.ground_mode) {
         // Up
         if (glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS) {
-            movement += app_state.camera_up;
+            movement += camera.up;
         }
-    
+
         // Down
         if (glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS) {
-            movement -= app_state.camera_up;
+            movement -= camera.up;
         }
     }
 
-    // Normalize
+    // Normalize 
     if (glm::length(movement) > 0.0f) {
         movement = glm::normalize(movement) * velocity;
     }
 
     // No collision detection in free mode
-    if (!app_state.ground_mode) {
-        app_state.camera_position += movement;
-        return ;
+    if (!camera.ground_mode) {
+        camera.position += movement;
+        return;
     }
-    // Check collision in ground mode
-    glm::vec3 new_position = app_state.camera_position;
-    new_position.x += movement.x;
+
+    // Check collissions in ground mode
+    glm::vec3 new_position = camera.position;
+    new_position.x = movement.x;
 
     if (!collides_with_any_cube(new_position)) {
-        app_state.camera_position.x = new_position.x;
+        camera.position.x = new_position.x;
     }
 
-    new_position = app_state.camera_position;
+    new_position = camera.position;
     new_position.z += movement.z;
 
     if (!collides_with_any_cube(new_position)) {
-        app_state.camera_position.z = new_position.z;
+        camera.position.z = new_position.z;
     }
 }
 
@@ -585,41 +560,7 @@ void mouse_callback(GLFWwindow *window, double x_pos, double y_pos) {
         return ;
     }
 
-    if (app_state->first_mouse) {
-        app_state->last_x = static_cast<float>(x_pos);
-        app_state->last_y = static_cast<float>(y_pos);
-        app_state->first_mouse = false;
-    }
-
-    float x_offset = static_cast<float>(x_pos) - app_state->last_x;
-    float y_offset = app_state->last_y - static_cast<float>(y_pos);
-
-    app_state->last_x = static_cast<float>(x_pos);
-    app_state->last_y = static_cast<float>(y_pos);
-
-    const float sensitivity = 0.1f;
-
-    x_offset *= sensitivity;
-    y_offset *= sensitivity;
-
-    app_state->yaw += x_offset;
-    app_state->pitch += y_offset;
-
-    if (app_state->pitch > 89.0f) {
-        app_state->pitch = 89.0f;
-    }
-
-    if (app_state->pitch < -89.0f) {
-        app_state->pitch = -89.0f;
-    }
-
-    glm::vec3 direction;
-
-    direction.x = cos(glm::radians(app_state->yaw)) * cos(glm::radians(app_state->pitch));
-    direction.y = sin(glm::radians(app_state->pitch));
-    direction.z = sin(glm::radians(app_state->yaw)) * cos(glm::radians(app_state->pitch));
-
-    app_state->camera_front = glm::normalize(direction);
+    app_state->camera.process_mouse_movement(x_pos, y_pos);
 }
 
 bool collides_with_cube(const glm::vec3 &camera_position, const glm::vec3 &cube_position, float cube_size, float cube_angle) {
@@ -671,8 +612,8 @@ void mouse_button_callback(GLFWwindow *window, int button, int action, int mods)
         return;
     }
     // Ray starts at camera position and follows its viewing direction
-    glm::vec3 ray_origin = app_state->camera_position;
-    glm::vec3 ray_direction = glm::normalize(app_state->camera_front);
+    glm::vec3 ray_origin = app_state->camera.position;
+    glm::vec3 ray_direction = glm::normalize(app_state->camera.front);
 
     int selected_cube = -1;
     float closest_distance = std::numeric_limits<float>::infinity();
